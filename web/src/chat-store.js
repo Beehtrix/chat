@@ -59,5 +59,22 @@ export function restoreChat(list, chat, index) {
   return sortChats(list.slice(0, at).concat(chat, list.slice(at))).slice(0, MAX_CHATS);
 }
 
-// The markdown of one answer, for "Copy as Markdown" and the toolbar copy button.
-export const quoteText = (text) => String(text || '').trim().split('\n').map((l) => '> ' + l).join('\n') + '\n\n';
+// What "Quote in message" puts in the box: the answer without Markdown marks, cut to one short quoted line.
+export function quoteText(text, max = 200) {
+  const plain = String(text || '').replace(/```[\s\S]*?```/g, ' ').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim();
+  if (!plain) return '';
+  const cut = plain.length > max ? plain.slice(0, max).replace(/\s+\S*$/, '') + '…' : plain;
+  return '> ' + cut + '\n\n';
+}
+
+// The sidebar groups: Pinned, then Today, Yesterday, Earlier (by the day the chat was last used). Empty groups are left out.
+export function groupChats(list, now = Date.now()) {
+  const day = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const today = day(now), yesterday = today - 86400000;
+  const out = [{id: 'pinned', title: 'Pinned', chats: []}, {id: 'today', title: 'Today', chats: []}, {id: 'yesterday', title: 'Yesterday', chats: []}, {id: 'earlier', title: 'Earlier', chats: []}];
+  for (const c of list) {
+    const g = c.pinned ? 0 : !c.at ? 3 : day(c.at) >= today ? 1 : day(c.at) >= yesterday ? 2 : 3;
+    out[g].chats.push(c);
+  }
+  return out.filter((g) => g.chats.length);
+}

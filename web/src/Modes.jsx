@@ -81,6 +81,11 @@ export function ShortcutHints() {
       <Text type="caption" color="secondary">Shortcuts</Text>
       {ANSWER_MODES.map((m, i) => <span key={m.id} className="cmd-hint"><Kbd keys={'mod+' + (i + 1)} /><Text type="caption">{m.name}</Text></span>)}
       <span className="cmd-hint"><Kbd keys="mod+k" /><Text type="caption">Commands</Text></span>
+      <span className="cmd-hint"><Kbd keys="mod+shift+o" /><Text type="caption">New chat</Text></span>
+      <span className="cmd-hint"><Kbd keys="mod+shift+f" /><Text type="caption">Search chats</Text></span>
+      <span className="cmd-hint"><Kbd keys="alt+up" /><Kbd keys="alt+down" /><Text type="caption">Previous / next chat</Text></span>
+      <span className="cmd-hint"><Kbd keys="mod+u" /><Text type="caption">Attach</Text></span>
+      <span className="cmd-hint"><Kbd keys="mod+shift+c" /><Text type="caption">Copy last answer</Text></span>
     </div>
   );
 }

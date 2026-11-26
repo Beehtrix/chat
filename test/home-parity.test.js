@@ -111,7 +111,7 @@ test('a past chat can be deleted from the list, as on /classic (#355)', async ()
   expect(page).toContain('Delete chat: ');
   // The row is ChatRow.jsx now: a hover delete button and a right-click item, with no confirm box and an Undo toast instead.
   const row = await Bun.file(new URL('../web/src/ChatRow.jsx', import.meta.url)).text();
-  expect(row).toContain("'Delete chat: ' + label");
+  expect(row).toContain("'Delete chat'");
   expect(row).toContain("label: 'Delete'");
   expect(app).not.toContain('confirm(');
   expect(app).toContain('label="Undo"');

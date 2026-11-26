@@ -4,13 +4,20 @@ import {SideNavItem} from '@astryxdesign/core/SideNav';
 import {HStack} from '@astryxdesign/core/Layout';
 import {Button} from '@astryxdesign/core/Button';
 import {Icon} from '@astryxdesign/core/Icon';
+import {Kbd} from '@astryxdesign/core/Kbd';
 import {TextInput} from '@astryxdesign/core/TextInput';
-import {ChatBubbleLeftIcon, PencilIcon, TrashIcon, DocumentDuplicateIcon, LinkIcon} from '@heroicons/react/24/outline';
+import {ChatBubbleLeftIcon, PencilIcon, TrashIcon, DocumentDuplicateIcon, LinkIcon, ArrowTopRightOnSquareIcon, FolderOpenIcon} from '@heroicons/react/24/outline';
 import {MapPinIcon} from '@heroicons/react/24/solid';
+import {Tip} from './Tip.jsx';
 import {chatLabel} from './chat-store.js';
+import {KEYS} from './keymap.js';
 
-// One past chat in the sidebar. Click opens it. Hover (or focus) shows pin, rename and delete. Right-click, the context-menu
-// key or a long press on a phone shows the full menu. Rename happens in place: Enter saves, Esc and clicking away cancel.
+const key = (k) => (k ? <Kbd keys={k} /> : undefined);
+const ago = (t) => { if (!t) return ''; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : new Date(t).toLocaleDateString(); };
+
+// One past chat in the sidebar. Click opens it. Hover or focus shows pin, rename and delete (each with a tooltip and its key);
+// right-click, the context-menu key or a long press shows the full menu, every item with its key. F2 renames, Delete removes
+// (with Undo). Rename happens in place: Enter saves, Esc and clicking away cancel.
 export function ChatRow({chat, selected, onOpen, onRename, onPin, onDuplicate, onDelete, onCopyLink, onNewTab}) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
@@ -24,36 +31,42 @@ export function ChatRow({chat, selected, onOpen, onRename, onPin, onDuplicate, o
     return (
       <div ref={box} style={{padding: '2px 8px'}}
         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setEditing(false); } }}>
-        <TextInput label="Chat name" isLabelHidden size="sm" value={draft} onChange={setDraft} onBlur={() => setEditing(false)} placeholder="Name this chat" />
+        <TextInput label="Chat name" isLabelHidden size="sm" value={draft} onChange={setDraft} onBlur={() => setEditing(false)} placeholder="Name this chat (Enter saves, Esc cancels)" />
       </div>
     );
   }
 
   const items = [
-    {label: 'Open', onClick: () => onOpen(chat)},
-    {label: 'Open in new tab', icon: LinkIcon, onClick: () => onNewTab(chat)},
+    {label: 'Open', icon: FolderOpenIcon, onClick: () => onOpen(chat)},
+    {label: 'Open in new tab', icon: ArrowTopRightOnSquareIcon, onClick: () => onNewTab(chat)},
     {type: 'divider'},
-    {label: 'Rename', icon: PencilIcon, onClick: start},
-    {label: chat.pinned ? 'Unpin' : 'Pin to top', icon: MapPinIcon, onClick: () => onPin(chat)},
+    {label: 'Rename', icon: PencilIcon, endContent: key(KEYS.rename), onClick: start},
+    {label: chat.pinned ? 'Unpin' : 'Pin to top', icon: MapPinIcon, endContent: key(KEYS.pin), onClick: () => onPin(chat)},
     {label: 'Duplicate', icon: DocumentDuplicateIcon, onClick: () => onDuplicate(chat)},
     {label: 'Copy link', icon: LinkIcon, onClick: () => onCopyLink(chat)},
     {type: 'divider'},
-    {label: 'Delete', icon: TrashIcon, variant: 'destructive', onClick: () => onDelete(chat)},
+    {label: 'Delete', icon: TrashIcon, variant: 'destructive', endContent: key(KEYS.del), onClick: () => onDelete(chat)},
   ];
-  const small = (icon, text, fn) => <Button label={text} variant="ghost" size="sm" isIconOnly icon={<Icon icon={icon} size="sm" />} onClick={(e) => { e && e.stopPropagation && e.stopPropagation(); fn(); }} />;
+  const small = (icon, name, keys, fn) => (
+    <Tip text={name} keys={keys} placement="right">
+      <Button label={name + ': ' + label} variant="ghost" size="sm" isIconOnly icon={<Icon icon={icon} size="sm" />} onClick={(e) => { e && e.stopPropagation && e.stopPropagation(); fn(); }} />
+    </Tip>
+  );
 
   return (
     <ContextMenu label={'Actions for chat: ' + label} items={items}>
-      <SideNavItem label={label} icon={chat.pinned ? MapPinIcon : ChatBubbleLeftIcon} isSelected={selected} onClick={() => onOpen(chat)}
-        onKeyDown={(e) => {
-          if (e.key === 'F2') { e.preventDefault(); start(); }
-          else if (e.key === 'Delete' || e.key === 'Backspace') { if (e.target === e.currentTarget) { e.preventDefault(); onDelete(chat); } }
-        }}
-        actions={<HStack gap={0}>
-          {small(MapPinIcon, (chat.pinned ? 'Unpin chat: ' : 'Pin chat: ') + label, () => onPin(chat))}
-          {small(PencilIcon, 'Rename chat: ' + label, start)}
-          {small(TrashIcon, 'Delete chat: ' + label, () => onDelete(chat))}
-        </HStack>} />
+      <div className="chat-row" data-selected={selected ? '' : undefined} title={ago(chat.at)}>
+        <SideNavItem label={label} icon={chat.pinned ? MapPinIcon : ChatBubbleLeftIcon} isSelected={selected} onClick={() => onOpen(chat)}
+          onKeyDown={(e) => {
+            if (e.key === 'F2') { e.preventDefault(); start(); }
+            else if (e.key === 'Delete' || e.key === 'Backspace') { if (e.target === e.currentTarget) { e.preventDefault(); onDelete(chat); } }
+          }}
+          actions={<HStack gap={0} className="row-actions">
+            {small(MapPinIcon, chat.pinned ? 'Unpin chat' : 'Pin chat', KEYS.pin, () => onPin(chat))}
+            {small(PencilIcon, 'Rename chat', KEYS.rename, start)}
+            {small(TrashIcon, 'Delete chat', KEYS.del, () => onDelete(chat))}
+          </HStack>} />
+      </div>
     </ContextMenu>
   );
 }

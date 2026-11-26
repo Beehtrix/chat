@@ -3,7 +3,11 @@ import {focusComposer, AnswerBar, AnswerMenu, AskFirst, ShortcutHints, LongPill,
 import {Tip, ExplainContext} from './Tip.jsx';
 import {ChatRow} from './ChatRow.jsx';
 import {AnswerActions} from './AnswerActions.jsx';
-import {chatLabel, quoteText, withSaved, renameChat, togglePin, duplicateChat, restoreChat} from './chat-store.js';
+import {KEYS} from './keymap.js';
+import {useHotkeys} from '@astryxdesign/core/hooks';
+import {Kbd} from '@astryxdesign/core/Kbd';
+import {TextInput} from '@astryxdesign/core/TextInput';
+import {chatLabel, groupChats, quoteText, withSaved, renameChat, togglePin, duplicateChat, restoreChat} from './chat-store.js';
 import {useToast} from '@astryxdesign/core/Toast';
 import {Brand} from './Brand.jsx';
 import {Oracle} from './Oracle.jsx';
@@ -54,6 +58,9 @@ const MODES = {ask: ['chat', 'answer'], build: ['build', 'website'], search: ['s
 const TEXTY = /\.(txt|md|json|csv|js|mjs|ts|tsx|jsx|py|html|css|yml|yaml|toml|xml|sh|sql|go|rs|java|c|h|cpp|rb|php|log|env)$/i;
 const ICON = {Globe: GlobeAltIcon, Cloud: CloudIcon, Chart: ChartBarIcon, Film: FilmIcon, Server: ServerStackIcon};
 const WOLF = {id: 'flisk-wolf-chat', name: 'Flisk Wolf', provider: 'flisk', providerName: 'Flisk', description: '', free: true, key: '', model: 'flisk-wolf-chat'};
+
+// A shortcut in a menu row: its keycaps, then the small live scene when the row has one.
+const kd = (k, demo) => <span style={{display: 'inline-flex', gap: 8, alignItems: 'center'}}><Kbd keys={k} />{demo}</span>;
 
 // The visible user name: a guest or visitor without a login is called Guest, never an anon- id (#363).
 export const userLabel = (boot = BOOT) => (!boot.login || boot.anon ? 'Guest' : '@' + boot.login);
@@ -222,7 +229,7 @@ function HeaderEnd({explain, onExplain, scheme, onLook, onSettings}) {
       {BOOT.anon && <Tip text="No card. Sign in with GitHub to keep your chats and get more free tasks."><Button label="Start free with GitHub" size="sm" variant="primary" className="next-cta" data-next-cta="" href={HERO_SIGNIN} /></Tip>}
       <Tip passThrough text="Explain mode: tap anything to read what it does, without running it. Needed on phones, which have no hover."><Button label={explain ? 'Leave explain mode' : 'Explain'} variant={explain ? 'primary' : 'ghost'} size="sm" icon={<Icon icon={QuestionMarkCircleIcon} size="sm" />} onClick={onExplain} /></Tip>
       <Tip title="Look of the page" text="Look: tap to switch between Earth, light, dark and the same as your phone."><Button label={'Look of the page: ' + scheme} variant="ghost" size="sm" isIconOnly icon={<Icon icon={SunIcon} size="sm" />} onClick={onLook} /></Tip>
-      <Tip title="Settings and usage" scene="model" text="See how many free tasks you have left today, and choose the AI or add your own keys."><Button label="Settings and usage" variant="ghost" size="sm" isIconOnly icon={<Icon icon={Cog6ToothIcon} size="sm" />} onClick={onSettings} /></Tip>
+      <Tip title="Settings and usage" scene="model" keys={KEYS.settings} text="See how many free tasks you have left today, and choose the AI or add your own keys."><Button label="Settings and usage" variant="ghost" size="sm" isIconOnly icon={<Icon icon={Cog6ToothIcon} size="sm" />} onClick={onSettings} /></Tip>
     </HStack>
   );
 }
@@ -648,12 +655,46 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   const used = connected.length ? connected.join(', ') : '';
   const pcLabel = picked.length ? picked.map((p) => (BOOT.providerNames || {})[p] || p).join(' + ') : 'Fleet auto';
   const shown = chats.filter((c) => !filter || matchesChat(c, filter));
+  const groups = groupChats(shown);
+  const flat = groups.flatMap((g) => g.chats);
+
+  // Search is an inline box, not a browser prompt: it opens with the button or the key and closes with Esc.
+  const [searching, setSearching] = useState(false);
+  const searchOpen = searching || !!filter;
+  useEffect(() => { if (searching) setTimeout(() => { const el = document.querySelector('.chat-search input'); if (el) el.focus(); }, 0); }, [searching]);
+  const toggleSearch = () => { if (searchOpen) { setSearching(false); setFilter(''); } else setSearching(true); };
+  const curChat = chats.find((c) => c.id === chatId);
+  const goChat = (d) => {
+    if (!flat.length) return;
+    const at = flat.findIndex((c) => c.id === chatId);
+    openChat(flat[Math.max(0, Math.min(flat.length - 1, (at < 0 ? (d > 0 ? -1 : flat.length) : at) + d))]);
+  };
+  const lastText = () => { const x = turns[turns.length - 1]; return x && x.t ? shownText(x.t) : ''; };
+  // One place for every shortcut (keymap.js). ⌘ or Ctrl chords also work while typing in the box; plain Alt+arrows and
+  // the delete chord do not, so they never eat text editing.
+  useHotkeys([
+    {keys: KEYS.newChat, allowInInputs: true, onPress: newChat},
+    {keys: KEYS.search, allowInInputs: true, onPress: toggleSearch},
+    {keys: KEYS.prevChat, onPress: () => goChat(-1)},
+    {keys: KEYS.nextChat, onPress: () => goChat(1)},
+    {keys: KEYS.pin, allowInInputs: true, isDisabled: !curChat, onPress: () => curChat && pinOne(curChat)},
+    {keys: KEYS.del, isDisabled: !curChat, onPress: () => curChat && dropChat(curChat)},
+    {keys: KEYS.copyLast, allowInInputs: true, onPress: () => { const t = lastText(); if (t && navigator.clipboard) navigator.clipboard.writeText(t).then(() => toast({body: 'Copied the last answer', autoHideDuration: 2000, uniqueID: 'copied'}), () => {}); }},
+    {keys: KEYS.attach, allowInInputs: true, onPress: () => fileIn.current && fileIn.current.click()},
+    {keys: KEYS.dictate, allowInInputs: true, onPress: dictate},
+    {keys: KEYS.talk, allowInInputs: true, onPress: () => setTalk(true)},
+    {keys: KEYS.model, allowInInputs: true, onPress: () => setMdlOpen(true)},
+    {keys: KEYS.computers, allowInInputs: true, onPress: () => setPcOpen(true)},
+    {keys: KEYS.plugins, allowInInputs: true, onPress: () => setPlugOpen(true)},
+    {keys: KEYS.settings, allowInInputs: true, onPress: () => openSettings('usage')},
+  ]);
 
   const side = (
         <SideNav collapsible
           header={<HStack gap={2} align="center"><Brand name="wolf" size={28} /><Text type="emphasized">Flisk Chat</Text></HStack>}
-          topContent={<VStack gap={2}><Tip title="New chat" scene="model" text="Start a fresh chat. Your old chats stay in the list."><Button label="New chat" variant="secondary" icon={<Icon icon={PlusIcon} size="sm" />} isFullWidth onClick={newChat} /></Tip>
-            <Tip text="Find an older chat by a word you remember."><Button label={filter ? 'Clear search' : 'Search your chats'} variant="ghost" icon={<Icon icon={MagnifyingGlassIcon} size="sm" />} isFullWidth onClick={() => setFilter(filter ? '' : (prompt('Search your chats for:') || ''))} /></Tip></VStack>}
+          topContent={<VStack gap={2}><Tip title="New chat" scene="model" keys={KEYS.newChat} text="Start a fresh chat. Your old chats stay in the list."><Button label="New chat" variant="secondary" icon={<Icon icon={PlusIcon} size="sm" />} isFullWidth endContent={<Kbd keys={KEYS.newChat} />} onClick={newChat} /></Tip>
+            <Tip text="Find an older chat by a word you remember." keys={KEYS.search}><Button label={searchOpen ? 'Close search' : 'Search your chats'} variant="ghost" icon={<Icon icon={MagnifyingGlassIcon} size="sm" />} isFullWidth endContent={searchOpen ? undefined : <Kbd keys={KEYS.search} />} onClick={toggleSearch} /></Tip>
+            {searchOpen && <div className="chat-search" onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); toggleSearch(); } }}><TextInput label="Search your chats" isLabelHidden size="sm" autoFocus value={filter} onChange={setFilter} placeholder="Type a word. Esc closes." /></div>}</VStack>}
           footer={
             <HStack gap={2} align="center" justify="space-between" style={{width: '100%'}}>
               <HStack gap={2} align="center">
@@ -663,10 +704,14 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
               {(!BOOT.login || BOOT.anon) && <Button label="Sign in with GitHub" variant="ghost" size="sm" href="/auth/start" />}
             </HStack>
           }>
-          <SideNavSection title="Your chats">
-            {shown.map((c) => <ChatRow key={c.id} chat={c} selected={c.id === chatId} onOpen={openChat} onRename={renameOne} onPin={pinOne} onDuplicate={dupOne} onDelete={dropChat} onCopyLink={linkOne} onNewTab={tabOne} />)}
+          {groups.map((g) => (
+            <SideNavSection key={g.id} title={g.title}>
+              {g.chats.map((c) => <ChatRow key={c.id} chat={c} selected={c.id === chatId} onOpen={openChat} onRename={renameOne} onPin={pinOne} onDuplicate={dupOne} onDelete={dropChat} onCopyLink={linkOne} onNewTab={tabOne} />)}
+            </SideNavSection>
+          ))}
+          <SideNavSection title={shown.length ? undefined : 'Your chats'}>
             {!!BOOT.login && !BOOT.anon && <SideNavItem label="Reviews of your pull requests" href="/reviews" onClick={(e) => { e?.preventDefault?.(); openSettings('github'); }} />}
-            {!shown.length && <Text type="supporting" color="secondary" style={{padding: 8}}>Nothing here yet. Your chats stay in this browser.</Text>}
+            {!shown.length && <Text type="supporting" color="secondary" style={{padding: 8}}>{filter ? 'No chat has that word.' : 'Nothing here yet. Your chats stay in this browser.'}</Text>}
           </SideNavSection>
         </SideNav>
   );
@@ -721,12 +766,12 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
                   {kind: 'model', label: 'Choose AI model', text: 'Flisk Wolf is free, or use your own key.'}]}><span><DropdownMenu
                   button={{label: 'More', variant: 'ghost', size: 'sm', isIconOnly: true, icon: <Icon icon={PlusIcon} size="sm" />}}
                   items={[
-                    {label: 'Dictate', description: 'Speak your task, it turns into text', icon: MicrophoneIcon, endContent: <Demo kind="dictate" />, onClick: dictate},
-                    {label: 'Plugins', description: 'Edit photos and PDFs, and more: 50 plugins, 30 ready', icon: PhotoIcon, onClick: () => setPlugOpen(true)},
-                    {label: 'Voice talk', description: 'Talk out loud with the Flisk Oracle', icon: SpeakerWaveIcon, endContent: <Demo kind="talk" />, onClick: () => setTalk(true)},
-                    {label: 'Attach files', description: 'Up to 3 files, 5 MB in all', icon: PaperClipIcon, endContent: <Demo kind="attach" />, onClick: () => fileIn.current && fileIn.current.click()},
-                    {label: 'Choose computers', description: 'Which of your computers may run it', icon: ComputerDesktopIcon, endContent: <Demo kind="computers" />, onClick: () => setPcOpen(true)},
-                    {label: 'Choose AI model', description: 'Flisk Wolf is free; or use your own Claude, OpenAI or OpenRouter key', icon: KeyIcon, endContent: <Demo kind="model" />, onClick: () => setMdlOpen(true)},
+                    {label: 'Dictate', description: 'Speak your task, it turns into text', icon: MicrophoneIcon, endContent: kd(KEYS.dictate, <Demo kind="dictate" />), onClick: dictate},
+                    {label: 'Plugins', description: 'Edit photos and PDFs, and more: 50 plugins, 30 ready', icon: PhotoIcon, endContent: kd(KEYS.plugins), onClick: () => setPlugOpen(true)},
+                    {label: 'Voice talk', description: 'Talk out loud with the Flisk Oracle', icon: SpeakerWaveIcon, endContent: kd(KEYS.talk, <Demo kind="talk" />), onClick: () => setTalk(true)},
+                    {label: 'Attach files', description: 'Up to 3 files, 5 MB in all', icon: PaperClipIcon, endContent: kd(KEYS.attach, <Demo kind="attach" />), onClick: () => fileIn.current && fileIn.current.click()},
+                    {label: 'Choose computers', description: 'Which of your computers may run it', icon: ComputerDesktopIcon, endContent: kd(KEYS.computers, <Demo kind="computers" />), onClick: () => setPcOpen(true)},
+                    {label: 'Choose AI model', description: 'Flisk Wolf is free; or use your own Claude, OpenAI or OpenRouter key', icon: KeyIcon, endContent: kd(KEYS.model, <Demo kind="model" />), onClick: () => setMdlOpen(true)},
                   ]} /></span></Tip>
                 {files.map((f, i) => <Tip key={f.name + i} title="Attached file" scene="attach" text={'Sent with your message: ' + f.name + '.'} more="Tap it to take it off again."><span><Badge label={f.name} onClick={() => setFiles(files.filter((_, j) => j !== i))} /></span></Tip>)}
                 {dictating && <Tip title="Listening" scene="dictate" text="Stops listening and writes what you said into the box."><span><Button label="Stop and write what I said" variant="primary" size="sm" icon={<Icon icon={MicrophoneIcon} size="sm" />} onClick={dictate} /></span></Tip>}
