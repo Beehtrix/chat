@@ -1,5 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 import {ContextMenu} from '@astryxdesign/core/ContextMenu';
+import {MoreMenu} from '@astryxdesign/core/MoreMenu';
 import {SideNavItem} from '@astryxdesign/core/SideNav';
 import {HStack} from '@astryxdesign/core/Layout';
 import {Button} from '@astryxdesign/core/Button';
@@ -12,7 +13,14 @@ import {Tip} from './Tip.jsx';
 import {chatLabel} from './chat-store.js';
 import {KEYS} from './keymap.js';
 
-const key = (k) => (k ? <Kbd keys={k} /> : undefined);
+// A phone or tablet has no keyboard to press keys on: no keycaps there, and one ⋯ button instead of three small icons.
+export function useCompact() {
+  const q = typeof matchMedia !== 'undefined' ? matchMedia('(pointer: coarse), (max-width: 760px)') : null;
+  const [c, setC] = useState(!!(q && q.matches));
+  useEffect(() => { if (!q) return undefined; const f = () => setC(q.matches); q.addEventListener('change', f); return () => q.removeEventListener('change', f); }, []);
+  return c;
+}
+const key = (k, compact) => (k && !compact ? <Kbd keys={k} /> : undefined);
 const ago = (t) => { if (!t) return ''; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : new Date(t).toLocaleDateString(); };
 
 // One past chat in the sidebar. Click opens it. Hover or focus shows pin, rename and delete (each with a tooltip and its key);
@@ -22,6 +30,7 @@ export function ChatRow({chat, selected, onOpen, onRename, onPin, onDuplicate, o
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const box = useRef(null);
+  const compact = useCompact();
   const label = chatLabel(chat);
   const start = () => { setDraft(label === 'Untitled' ? '' : label); setEditing(true); };
   useEffect(() => { if (editing && box.current) { const el = box.current.querySelector('input'); if (el) { el.focus(); el.select(); } } }, [editing]);
@@ -40,12 +49,12 @@ export function ChatRow({chat, selected, onOpen, onRename, onPin, onDuplicate, o
     {label: 'Open', icon: FolderOpenIcon, onClick: () => onOpen(chat)},
     {label: 'Open in new tab', icon: ArrowTopRightOnSquareIcon, onClick: () => onNewTab(chat)},
     {type: 'divider'},
-    {label: 'Rename', icon: PencilIcon, endContent: key(KEYS.rename), onClick: start},
-    {label: chat.pinned ? 'Unpin' : 'Pin to top', icon: MapPinIcon, endContent: key(KEYS.pin), onClick: () => onPin(chat)},
+    {label: 'Rename', icon: PencilIcon, endContent: key(KEYS.rename, compact), onClick: start},
+    {label: chat.pinned ? 'Unpin' : 'Pin to top', icon: MapPinIcon, endContent: key(KEYS.pin, compact), onClick: () => onPin(chat)},
     {label: 'Duplicate', icon: DocumentDuplicateIcon, onClick: () => onDuplicate(chat)},
     {label: 'Copy link', icon: LinkIcon, onClick: () => onCopyLink(chat)},
     {type: 'divider'},
-    {label: 'Delete', icon: TrashIcon, variant: 'destructive', endContent: key(KEYS.del), onClick: () => onDelete(chat)},
+    {label: 'Delete', icon: TrashIcon, variant: 'destructive', endContent: key(KEYS.del, compact), onClick: () => onDelete(chat)},
   ];
   const small = (icon, name, keys, fn) => (
     <Tip text={name} keys={keys} placement="right">
@@ -61,11 +70,13 @@ export function ChatRow({chat, selected, onOpen, onRename, onPin, onDuplicate, o
             if (e.key === 'F2') { e.preventDefault(); start(); }
             else if (e.key === 'Delete' || e.key === 'Backspace') { if (e.target === e.currentTarget) { e.preventDefault(); onDelete(chat); } }
           }}
-          actions={<HStack gap={0} className="row-actions">
-            {small(MapPinIcon, chat.pinned ? 'Unpin chat' : 'Pin chat', KEYS.pin, () => onPin(chat))}
-            {small(PencilIcon, 'Rename chat', KEYS.rename, start)}
-            {small(TrashIcon, 'Delete chat', KEYS.del, () => onDelete(chat))}
-          </HStack>} />
+          actions={compact
+            ? <MoreMenu label={'Actions for chat: ' + label} size="md" presentation="adaptive" alignment="end" items={items} />
+            : <HStack gap={0} className="row-actions">
+              {small(MapPinIcon, chat.pinned ? 'Unpin chat' : 'Pin chat', KEYS.pin, () => onPin(chat))}
+              {small(PencilIcon, 'Rename chat', KEYS.rename, start)}
+              {small(TrashIcon, 'Delete chat', KEYS.del, () => onDelete(chat))}
+            </HStack>} />
       </div>
     </ContextMenu>
   );

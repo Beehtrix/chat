@@ -7,12 +7,14 @@ import {MoreMenu} from '@astryxdesign/core/MoreMenu';
 import {useToast} from '@astryxdesign/core/Toast';
 import {Tip} from './Tip.jsx';
 import {KEYS} from './keymap.js';
+import {useCompact} from './ChatRow.jsx';
 import {ClipboardDocumentIcon, ArrowPathIcon, ArrowDownTrayIcon, ChatBubbleBottomCenterTextIcon} from '@heroicons/react/24/outline';
 
 // Around one answer: a small toolbar that shows on hover or keyboard focus (always on a touch screen), and the same actions
 // on right-click or long press. Copy gives the answer's text as Markdown, Quote puts it in the message box.
 export function AnswerActions({text, onAgain, onQuote, raw, quoteLabel = 'Quote in message', QuoteIcon = ChatBubbleBottomCenterTextIcon, againLabel = 'Try again', children}) {
   const toast = useToast();
+  const compact = useCompact();
   const copy = (what, body) => {
     const done = () => toast({body: what, autoHideDuration: 2000, uniqueID: 'copied'});
     const bad = () => toast({body: 'Could not copy. Select the text and press Ctrl or ⌘ + C.', type: 'error'});
@@ -35,13 +37,13 @@ export function AnswerActions({text, onAgain, onQuote, raw, quoteLabel = 'Quote 
   const tool = (icon, label, fn, keys) => <Tip text={label} keys={keys}><Button label={label} size="sm" variant="ghost" isIconOnly icon={<Icon icon={icon} size="sm" />} onClick={fn} /></Tip>;
   return (
     <ContextMenu label={raw ? "Actions for this message" : "Actions for this answer"} items={items}>
-      <div className="ans-wrap">
+      <div className={"ans-wrap" + (raw ? " ans-user" : "")}>
         {children}
         <HStack gap={0} className="ans-tools">
-          {tool(ClipboardDocumentIcon, raw ? 'Copy message' : 'Copy answer', () => copy('Copied', plain()), raw ? undefined : KEYS.copyLast)}
-          {onQuote && tool(QuoteIcon, quoteLabel, () => onQuote(text))}
-          {onAgain && tool(ArrowPathIcon, againLabel, () => onAgain(false))}
-          <MoreMenu label={raw ? "More actions for this message" : "More actions for this answer"} size="sm" items={items} />
+          {!compact && tool(ClipboardDocumentIcon, raw ? 'Copy message' : 'Copy answer', () => copy('Copied', plain()), raw ? undefined : KEYS.copyLast)}
+          {!compact && onQuote && tool(QuoteIcon, quoteLabel, () => onQuote(text))}
+          {!compact && onAgain && tool(ArrowPathIcon, againLabel, () => onAgain(false))}
+          <MoreMenu label={raw ? "More actions for this message" : "More actions for this answer"} size={compact ? "md" : "sm"} presentation="adaptive" alignment="start" items={items} />
         </HStack>
       </div>
     </ContextMenu>

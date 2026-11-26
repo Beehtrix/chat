@@ -289,3 +289,17 @@ html[data-scheme] .astryx-app-shell .one-row .astryx-chat-composer-input, html[d
 .chat-row:hover .row-actions,.chat-row:focus-within .row-actions,.chat-row[data-selected] .row-actions{opacity:1}
 @media (hover:none){.chat-row .row-actions{opacity:1}}
 @media (prefers-reduced-motion:reduce){.chat-row .row-actions{transition:none}}
+
+/* Phones: the composer stacks. The message box takes the full width on top; below it the + button, the three answer modes
+   and send share one row. Side by side they left the box about 60 px and the placeholder ran under the mode buttons. */
+@media (max-width:560px){
+  .one-row > div{grid-template-columns:auto minmax(0,1fr) auto}
+  .one-row > div > div:nth-child(2){grid-column:1 / -1;grid-row:1;padding-inline:var(--spacing-1,4px)}
+  .one-row > div > div:first-child{grid-column:1;grid-row:2}
+  .one-row > div > div:last-child > div:first-child{grid-column:2;grid-row:2;justify-self:start;min-width:0}
+  .one-row > div > div:last-child > div:last-child{grid-column:3;grid-row:2}
+}
+/* A tap target of at least 44 px for the small buttons under messages on touch screens. */
+@media (pointer:coarse){.ans-tools button{min-width:40px;min-height:40px}}
+
+.ans-user .ans-tools{justify-content:flex-end}

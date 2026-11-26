@@ -1,7 +1,7 @@
 import {useState, useEffect, useRef, useCallback} from 'react';
 import {focusComposer, AnswerBar, AnswerMenu, AskFirst, ShortcutHints, LongPill, PLACEHOLDER, frame, readSlash, useAnswerKeys, useHeldModifier} from './Modes.jsx';
 import {Tip, ExplainContext} from './Tip.jsx';
-import {ChatRow} from './ChatRow.jsx';
+import {ChatRow, useCompact} from './ChatRow.jsx';
 import {AnswerActions} from './AnswerActions.jsx';
 import {KEYS} from './keymap.js';
 import {useHotkeys} from '@astryxdesign/core/hooks';
@@ -662,6 +662,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   const used = connected.length ? connected.join(', ') : '';
   const pcLabel = picked.length ? picked.map((p) => (BOOT.providerNames || {})[p] || p).join(' + ') : 'Fleet auto';
   const shown = chats.filter((c) => !filter || matchesChat(c, filter));
+  const compact = useCompact();
   const groups = groupChats(shown);
   const flat = groups.flatMap((g) => g.chats);
 
@@ -702,8 +703,8 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   const side = (
         <SideNav collapsible
           header={<HStack gap={2} align="center"><Brand name="wolf" size={28} /><Text type="emphasized">Flisk Chat</Text></HStack>}
-          topContent={<VStack gap={2}><Tip title="New chat" scene="model" keys={KEYS.newChat} text="Start a fresh chat. Your old chats stay in the list."><Button label="New chat" variant="secondary" icon={<Icon icon={PlusIcon} size="sm" />} isFullWidth endContent={<Kbd keys={KEYS.newChat} />} onClick={newChat} /></Tip>
-            <Tip text="Find an older chat by a word you remember." keys={KEYS.search}><Button label={searchOpen ? 'Close search' : 'Search your chats'} variant="ghost" icon={<Icon icon={MagnifyingGlassIcon} size="sm" />} isFullWidth endContent={searchOpen ? undefined : <Kbd keys={KEYS.search} />} onClick={toggleSearch} /></Tip>
+          topContent={<VStack gap={2}><Tip title="New chat" scene="model" keys={KEYS.newChat} text="Start a fresh chat. Your old chats stay in the list."><Button label="New chat" variant="secondary" icon={<Icon icon={PlusIcon} size="sm" />} isFullWidth endContent={compact ? undefined : <Kbd keys={KEYS.newChat} />} onClick={newChat} /></Tip>
+            <Tip text="Find an older chat by a word you remember." keys={KEYS.search}><Button label={searchOpen ? 'Close search' : 'Search your chats'} variant="ghost" icon={<Icon icon={MagnifyingGlassIcon} size="sm" />} isFullWidth endContent={searchOpen || compact ? undefined : <Kbd keys={KEYS.search} />} onClick={toggleSearch} /></Tip>
             {searchOpen && <div className="chat-search" onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); toggleSearch(); } }}><TextInput label="Search your chats" isLabelHidden size="sm" autoFocus value={filter} onChange={setFilter} placeholder="Type a word. Esc closes." /></div>}</VStack>}
           footer={
             <HStack gap={2} align="center" justify="space-between" style={{width: '100%'}}>
