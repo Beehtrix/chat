@@ -1,6 +1,10 @@
 import {useState, useEffect, useRef, useCallback} from 'react';
-import {AnswerBar, AnswerMenu, AskFirst, ShortcutHints, LongPill, PLACEHOLDER, frame, readSlash, useAnswerKeys, useHeldModifier} from './Modes.jsx';
+import {focusComposer, AnswerBar, AnswerMenu, AskFirst, ShortcutHints, LongPill, PLACEHOLDER, frame, readSlash, useAnswerKeys, useHeldModifier} from './Modes.jsx';
 import {Tip, ExplainContext} from './Tip.jsx';
+import {ChatRow} from './ChatRow.jsx';
+import {AnswerActions} from './AnswerActions.jsx';
+import {chatLabel, quoteText, withSaved, renameChat, togglePin, duplicateChat, restoreChat} from './chat-store.js';
+import {useToast} from '@astryxdesign/core/Toast';
 import {Brand} from './Brand.jsx';
 import {Oracle} from './Oracle.jsx';
 import {Demo} from './MenuDemos.jsx';
@@ -83,7 +87,7 @@ async function savePicture(src) {
 
 const copy = (u) => navigator.clipboard && navigator.clipboard.writeText(u).catch(() => {});
 
-function Answer({t, onAgain, onPick, onPreview, openUrl, onOpenChat}) {
+function Answer({t, onAgain, onPick, onPreview, openUrl, onOpenChat, onQuote}) {
   const text = shownText(t);
   const links = t.link ? [t.link] : [];
   const pics = pictures(text);
@@ -93,7 +97,7 @@ function Answer({t, onAgain, onPick, onPreview, openUrl, onOpenChat}) {
         <ChatToolCalls defaultIsExpanded calls={t.steps.map((s) => ({name: s.name, target: s.target, status: s.status, duration: s.duration, node: s.node, errorMessage: s.errorMessage}))} />
       )}
       {t.outs.length > 0 && <pre style={{margin: 0, padding: 12, borderRadius: 12, background: 'var(--color-background-secondary, #8881)', overflow: 'auto', maxHeight: 220, fontSize: 12}}>{t.outs.map((o) => o.text).join('\n')}</pre>}
-      {text && <ChatMessageBubble variant="ghost"><Markdown density="compact">{text}</Markdown></ChatMessageBubble>}
+      {text && <AnswerActions text={text} onAgain={onAgain} onQuote={onQuote}><ChatMessageBubble variant="ghost"><Markdown density="compact">{text}</Markdown></ChatMessageBubble></AnswerActions>}
       {t.historyResults && t.historyResults.length > 0 && onOpenChat && (
         <HStack gap={2} wrap="wrap">
           {t.historyResults.slice(0, 6).map((r) => (
@@ -320,10 +324,10 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
     return () => window.removeEventListener('beforeunload', stay);
   }, [busy]);
 
+  const toast = useToast();
   const persist = useCallback((id, tr) => {
     if (!hist.current.length) return;
-    const all = loadChats().filter((c) => c.id !== id);
-    all.unshift({id, at: Date.now(), title: chatTitle(hist.current), msgs: hist.current.slice(-40), memo: memo.current.text, memoN: memo.current.n});
+    const all = withSaved(loadChats(), {id, at: Date.now(), title: chatTitle(hist.current), msgs: hist.current.slice(-40), memo: memo.current.text, memoN: memo.current.n});
     saveChats(all); setChats(all.slice(0, 30));
   }, []);
 
@@ -586,15 +590,32 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   const [navOpen, setNavOpen] = useState(false); // the phone chat drawer
   const newChat = () => { setNavOpen(false); readerRef.current?.stop(); ctl.current && ctl.current.abort(); hist.current = []; memo.current = {text: '', n: 0, busy: false}; setTurns([]); longCtl.current.forEach((c) => c.abort()); longCtl.current = []; setChatId('c' + Date.now()); setLimit(null); setBusy(false); setPanel(''); };
   // Delete one past chat from this browser (#355). Deleting the open chat starts a new one.
+  // No confirm box: the chat goes at once and a toast offers Undo for a few seconds.
   const dropChat = (c) => {
-    if (!confirm('Delete the chat "' + (c.title || 'Untitled') + '"? This cannot be undone.')) return;
+    const before = loadChats();
+    const at = before.findIndex((x) => x.id === c.id);
     setChats(deleteChat(c.id));
     if (c.id === chatId) newChat();
-    setNotice('Chat deleted.');
+    toast({body: 'Deleted "' + chatLabel(c) + '"', autoHideDuration: 8000, uniqueID: 'del-' + c.id,
+      endContent: <Button label="Undo" size="sm" variant="ghost" onClick={() => { const back = restoreChat(loadChats(), before[at] || c, at); saveChats(back); setChats(back.slice(0, 30)); }} />});
   };
+  const storeEdit = (fn) => { const next = fn(loadChats()); saveChats(next); setChats(next.slice(0, 30)); };
+  const renameOne = (c, name) => storeEdit((l) => renameChat(l, c.id, name));
+  const pinOne = (c) => storeEdit((l) => togglePin(l, c.id));
+  const dupOne = (c) => { storeEdit((l) => duplicateChat(l, c.id)); toast({body: 'Duplicated "' + chatLabel(c) + '"'}); };
+  const chatUrl = (c) => location.origin + location.pathname + '#chat=' + encodeURIComponent(c.id);
+  const linkOne = (c) => { copy(chatUrl(c)); toast({body: 'Link copied. It opens this chat in this browser.'}); };
+  const tabOne = (c) => { window.open(chatUrl(c), '_blank', 'noopener'); };
   const openChat = (c) => { newChat(); hist.current = c.msgs.slice(); memo.current = {text: c.memo || '', n: c.memoN || 0, busy: false}; setChatId(c.id);
     const out = []; for (let i = 0; i < c.msgs.length; i++) if (c.msgs[i].role === 'user') out.push({old: true, task: c.msgs[i].content, files: [], t: {...newTurn(c.msgs[i].content), answer: (c.msgs[i + 1] && c.msgs[i + 1].role === 'assistant') ? c.msgs[i + 1].content : '', status: 'Done'}});
     setTurns(out); };
+  // A link made by "Copy link" or "Open in new tab" on a chat row: #chat=<id> opens that chat if it is in this browser.
+  useEffect(() => {
+    const m = /^#chat=(.+)$/.exec(location.hash);
+    if (!m) return;
+    const c = loadChats().find((x) => x.id === decodeURIComponent(m[1]));
+    if (c) openChat(c);
+  }, []);
 
   // Back from OpenRouter login: the key is saved, so run the task the visitor had typed.
   useEffect(() => {
@@ -643,8 +664,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
             </HStack>
           }>
           <SideNavSection title="Your chats">
-            {shown.map((c) => <SideNavItem key={c.id} label={c.title || 'Untitled'} icon={ChatBubbleLeftIcon} isSelected={c.id === chatId} onClick={() => openChat(c)}
-              actions={<Button label={'Delete chat: ' + (c.title || 'Untitled')} variant="ghost" isIconOnly icon={<Icon icon={TrashIcon} size="sm" />} onClick={() => dropChat(c)} />} />)}
+            {shown.map((c) => <ChatRow key={c.id} chat={c} selected={c.id === chatId} onOpen={openChat} onRename={renameOne} onPin={pinOne} onDuplicate={dupOne} onDelete={dropChat} onCopyLink={linkOne} onNewTab={tabOne} />)}
             {!!BOOT.login && !BOOT.anon && <SideNavItem label="Reviews of your pull requests" href="/reviews" onClick={(e) => { e?.preventDefault?.(); openSettings('github'); }} />}
             {!shown.length && <Text type="supporting" color="secondary" style={{padding: 8}}>Nothing here yet. Your chats stay in this browser.</Text>}
           </SideNavSection>
@@ -739,7 +759,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
               <ChatMessage sender="user"><ChatMessageBubble>{x.task}{x.files && x.files.length ? '\n📎 ' + x.files.join(', ') : ''}</ChatMessageBubble></ChatMessage>
               <ChatMessage sender="assistant" avatar={<Brand name="wolf" size={32} />}>
                 {busy && i === turns.length - 1 && <Text type="supporting" color="secondary">{x.t.status}…</Text>}
-                <Answer t={x.t} openUrl={panel} onPreview={setPanel} onOpenChat={openChat} onAgain={(pod) => run(x.task, {pod: !!pod, reuse: true}).catch(() => {})} onPick={pick} />
+                <Answer t={x.t} openUrl={panel} onPreview={setPanel} onOpenChat={openChat} onQuote={(txt) => { setValue((v) => quoteText(txt) + v); setTimeout(focusComposer, 0); }} onAgain={(pod) => run(x.task, {pod: !!pod, reuse: true}).catch(() => {})} onPick={pick} />
                 {x.long && <LongPill long={x.long} onSwitch={() => switchLong(i)} isLast={i === turns.length - 1} />}
               </ChatMessage>
             </div>

@@ -276,3 +276,10 @@ html[data-scheme] .astryx-app-shell .one-row .astryx-chat-composer-input, html[d
 .earth-content.empty .astryx-chat-composer.one-row { position: relative; }
 .earth-content.empty .astryx-chat-composer.one-row > .astryx-chat-composer-drawer { position: absolute; left: 0; right: 0; bottom: calc(100% - 28px); margin: 0; z-index: 5; }
 .earth-content.empty .astryx-chat-composer.one-row > div:not(.astryx-chat-composer-drawer) { position: relative; z-index: 6; }
+
+/* Hover toolbar under an answer (AnswerActions.jsx): hidden until hover or keyboard focus, always on touch screens. */
+.ans-wrap{position:relative}
+.ans-tools{opacity:0;transition:opacity .12s ease;margin-top:2px}
+.ans-wrap:hover .ans-tools,.ans-wrap:focus-within .ans-tools{opacity:1}
+@media (hover:none){.ans-tools{opacity:1}}
+@media (prefers-reduced-motion:reduce){.ans-tools{transition:none}}
