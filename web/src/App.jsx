@@ -6,6 +6,7 @@ import {AnswerActions} from './AnswerActions.jsx';
 import {KEYS} from './keymap.js';
 import {useHotkeys} from '@astryxdesign/core/hooks';
 import {Kbd} from '@astryxdesign/core/Kbd';
+import {createStaticSource} from '@astryxdesign/core/Typeahead';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {chatLabel, groupChats, quoteText, withSaved, renameChat, togglePin, duplicateChat, restoreChat} from './chat-store.js';
 import {useToast} from '@astryxdesign/core/Toast';
@@ -49,10 +50,15 @@ import {
   ChatMessageList, ChatToolCalls,
 } from '@astryxdesign/core/Chat';
 import {
-  PlusIcon, MicrophoneIcon, ArrowDownTrayIcon, GlobeAltIcon, ChatBubbleLeftIcon, ComputerDesktopIcon, ArrowTopRightOnSquareIcon, PaperClipIcon, FilmIcon, PhotoIcon,
+  PlusIcon, PencilSquareIcon, MicrophoneIcon, ArrowDownTrayIcon, GlobeAltIcon, ChatBubbleLeftIcon, ComputerDesktopIcon, ArrowTopRightOnSquareIcon, PaperClipIcon, FilmIcon, PhotoIcon,
   CloudIcon, ChartBarIcon, ServerStackIcon, SpeakerWaveIcon, Cog6ToothIcon, MagnifyingGlassIcon, SunIcon, KeyIcon, TrashIcon,
 } from '@heroicons/react/24/outline';
 
+// Typing / in the box lists the three ways to answer; picking one writes /fast, /ask or /long, which readSlash already understands.
+const SLASH = [{character: '/', menuLabel: 'Answer modes', emptySearchText: 'No such command', searchSource: createStaticSource([
+  {id: 'fast', label: 'fast', description: 'Quick answer'}, {id: 'ask', label: 'ask', description: 'Ask me first'}, {id: 'long', label: 'long', description: 'Take your time'}], {keywords: (i) => [i.description]}),
+  renderItem: (i) => <HStack gap={2}><Text weight="semibold">{'/' + i.label}</Text><Text color="secondary">{i.description}</Text></HStack>,
+  onSelect: (i) => '/' + i.label + ' '}];
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const MODES = {ask: ['chat', 'answer'], build: ['build', 'website'], search: ['search', 'answer'], video: ['create', 'video'], computer: ['computer', 'answer']};
 const TEXTY = /\.(txt|md|json|csv|js|mjs|ts|tsx|jsx|py|html|css|yml|yaml|toml|xml|sh|sql|go|rs|java|c|h|cpp|rb|php|log|env)$/i;
@@ -227,8 +233,8 @@ function HeaderEnd({explain, onExplain, scheme, onLook, onSettings}) {
     <HStack gap={1}>
       {BOOT.login ? <Tip text="Free tasks run on Flisk Wolf. The count resets every day."><span><Badge label={userLabel()} /></span></Tip> : <Button label="Start free with GitHub" size="sm" variant="primary" href={HERO_SIGNIN} />}
       {BOOT.anon && <Tip text="No card. Sign in with GitHub to keep your chats and get more free tasks."><Button label="Start free with GitHub" size="sm" variant="primary" className="next-cta" data-next-cta="" href={HERO_SIGNIN} /></Tip>}
-      <Tip passThrough text="Explain mode: tap anything to read what it does, without running it. Needed on phones, which have no hover."><Button label={explain ? 'Leave explain mode' : 'Explain'} variant={explain ? 'primary' : 'ghost'} size="sm" icon={<Icon icon={QuestionMarkCircleIcon} size="sm" />} onClick={onExplain} /></Tip>
-      <Tip title="Look of the page" text="Look: tap to switch between Earth, light, dark and the same as your phone."><Button label={'Look of the page: ' + scheme} variant="ghost" size="sm" isIconOnly icon={<Icon icon={SunIcon} size="sm" />} onClick={onLook} /></Tip>
+      <Tip passThrough keys={KEYS.explain} text="Explain mode: tap anything to read what it does, without running it. Needed on phones, which have no hover."><Button label={explain ? 'Leave explain mode' : 'Explain'} variant={explain ? 'primary' : 'ghost'} size="sm" icon={<Icon icon={QuestionMarkCircleIcon} size="sm" />} onClick={onExplain} /></Tip>
+      <Tip title="Look of the page" keys={KEYS.look} text="Look: tap to switch between Earth, light, dark and the same as your phone."><Button label={'Look of the page: ' + scheme} variant="ghost" size="sm" isIconOnly icon={<Icon icon={SunIcon} size="sm" />} onClick={onLook} /></Tip>
       <Tip title="Settings and usage" scene="model" keys={KEYS.settings} text="See how many free tasks you have left today, and choose the AI or add your own keys."><Button label="Settings and usage" variant="ghost" size="sm" isIconOnly icon={<Icon icon={Cog6ToothIcon} size="sm" />} onClick={onSettings} /></Tip>
     </HStack>
   );
@@ -687,6 +693,9 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
     {keys: KEYS.computers, allowInInputs: true, onPress: () => setPcOpen(true)},
     {keys: KEYS.plugins, allowInInputs: true, onPress: () => setPlugOpen(true)},
     {keys: KEYS.settings, allowInInputs: true, onPress: () => openSettings('usage')},
+    {keys: KEYS.explain, allowInInputs: true, onPress: () => { setExplain((e) => !e); setCaption(''); }},
+    {keys: KEYS.look, allowInInputs: true, onPress: () => setScheme(nextLook(scheme))},
+    {keys: KEYS.stop, allowInInputs: true, isDisabled: !busy, onPress: () => ctl.current && ctl.current.abort()},
   ]);
 
   const side = (
@@ -753,7 +762,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
           ]} /></ChatComposerDrawer>
               : held ? <ChatComposerDrawer label="Shortcuts"><ShortcutHints /></ChatComposerDrawer> : undefined} value={value} onChange={setValue} onSubmit={submit} onStop={() => ctl.current && ctl.current.abort()} isStopShown={busy} isDisabled={false}
             placeholder={PLACEHOLDER[answer] || 'Ask or build…'} {...(BOOT.embed && hints.length ? {placeholder: hints[hintAt % hints.length]} : {})}
-            input={<ChatComposerInput autoFocus={!touch} enterKeyHint={touch ? 'enter' : 'send'} onKeyDown={(e) => {
+            input={<ChatComposerInput triggers={SLASH} autoFocus={!touch} enterKeyHint={touch ? 'enter' : 'send'} onKeyDown={(e) => {
               if (touch && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); document.execCommand('insertLineBreak'); }
             }} />}
             headerActions={
@@ -780,7 +789,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
             footerActions={
               <HStack gap={1} align="center" wrap="wrap">
                 <AnswerBar value={answer} onChange={setAnswer} />
-                {brandOf(sel.provider) !== 'wolf' && <Tip brand={brandOf(sel.provider)} title="Which AI answers" scene="model" text="Which AI answers. Flisk Wolf is free; your own key is sent per request and never stored." more="Tap to switch, paste your key, or pick a model. Claude and OpenAI use your own key, so you pay them directly."><span><Button label={sel.name} variant="ghost" size="sm" icon={<Brand name={brandOf(sel.provider)} />} onClick={() => setMdlOpen(true)} /></span></Tip>}
+                {brandOf(sel.provider) !== 'wolf' && <Tip brand={brandOf(sel.provider)} keys={KEYS.model} title="Which AI answers" scene="model" text="Which AI answers. Flisk Wolf is free; your own key is sent per request and never stored." more="Tap to switch, paste your key, or pick a model. Claude and OpenAI use your own key, so you pay them directly."><span><Button label={sel.name} variant="ghost" size="sm" icon={<Brand name={brandOf(sel.provider)} />} onClick={() => setMdlOpen(true)} /></span></Tip>}
                 {picked.length > 0 && <Tip brand="fleet" title="Where your app runs" scene="computers" text="Where your app runs. Fleet picks the cheapest of your connected computers." more="Tap to connect Daytona, Upstash, E2B or Isorun with a key."><span><Button label={pcLabel} variant="ghost" size="sm" icon={<Brand name={picked[0] || 'fleet'} />} onClick={() => setPcOpen(true)} /></span></Tip>}
               </HStack>
             }
@@ -801,7 +810,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
           )}
           {turns.map((x, i) => (
             <div key={i}>
-              <ChatMessage sender="user"><ChatMessageBubble>{x.task}{x.files && x.files.length ? '\n📎 ' + x.files.join(', ') : ''}</ChatMessageBubble></ChatMessage>
+              <ChatMessage sender="user"><AnswerActions raw text={x.task} quoteLabel="Edit and resend" QuoteIcon={PencilSquareIcon} againLabel="Send again" onQuote={(txt) => { setValue(txt); setTimeout(focusComposer, 0); }} onAgain={(pod) => run(x.task, {pod: !!pod, reuse: true}).catch(() => {})}><ChatMessageBubble>{x.task}{x.files && x.files.length ? '\n📎 ' + x.files.join(', ') : ''}</ChatMessageBubble></AnswerActions></ChatMessage>
               <ChatMessage sender="assistant" avatar={<Brand name="wolf" size={32} />}>
                 {busy && i === turns.length - 1 && <Text type="supporting" color="secondary">{x.t.status}…</Text>}
                 <Answer t={x.t} openUrl={panel} onPreview={setPanel} onOpenChat={openChat} onQuote={(txt) => { setValue((v) => quoteText(txt) + v); setTimeout(focusComposer, 0); }} onAgain={(pod) => run(x.task, {pod: !!pod, reuse: true}).catch(() => {})} onPick={pick} />

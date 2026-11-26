@@ -11,14 +11,14 @@ import {ClipboardDocumentIcon, ArrowPathIcon, ArrowDownTrayIcon, ChatBubbleBotto
 
 // Around one answer: a small toolbar that shows on hover or keyboard focus (always on a touch screen), and the same actions
 // on right-click or long press. Copy gives the answer's text as Markdown, Quote puts it in the message box.
-export function AnswerActions({text, onAgain, onQuote, children}) {
+export function AnswerActions({text, onAgain, onQuote, raw, quoteLabel = 'Quote in message', QuoteIcon = ChatBubbleBottomCenterTextIcon, againLabel = 'Try again', children}) {
   const toast = useToast();
   const copy = (what, body) => {
     const done = () => toast({body: what, autoHideDuration: 2000, uniqueID: 'copied'});
     const bad = () => toast({body: 'Could not copy. Select the text and press Ctrl or ⌘ + C.', type: 'error'});
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(body).then(done, bad); else bad();
   };
-  const plain = () => text.replace(/[*_`#>]/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1');
+  const plain = () => raw ? text : text.replace(/[*_`#>]/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1');
   const save = () => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([text], {type: 'text/markdown'}));
@@ -28,21 +28,20 @@ export function AnswerActions({text, onAgain, onQuote, children}) {
   };
   const items = [
     {label: 'Copy', icon: ClipboardDocumentIcon, endContent: <Kbd keys={KEYS.copyLast} />, onClick: () => copy('Copied', plain())},
-    {label: 'Copy as Markdown', icon: ClipboardDocumentIcon, onClick: () => copy('Copied as Markdown', text)},
-    {label: 'Download as .md', icon: ArrowDownTrayIcon, onClick: save},
-    ...(onQuote ? [{label: 'Quote in message', icon: ChatBubbleBottomCenterTextIcon, onClick: () => onQuote(text)}] : []),
-    ...(onAgain ? [{type: 'divider'}, {label: 'Try again', icon: ArrowPathIcon, onClick: () => onAgain(false)}] : []),
+    ...(raw ? [] : [{label: 'Copy as Markdown', icon: ClipboardDocumentIcon, onClick: () => copy('Copied as Markdown', text)}, {label: 'Download as .md', icon: ArrowDownTrayIcon, onClick: save}]),
+    ...(onQuote ? [{label: quoteLabel, icon: QuoteIcon, onClick: () => onQuote(text)}] : []),
+    ...(onAgain ? [{type: 'divider'}, {label: againLabel, icon: ArrowPathIcon, onClick: () => onAgain(false)}] : []),
   ];
   const tool = (icon, label, fn, keys) => <Tip text={label} keys={keys}><Button label={label} size="sm" variant="ghost" isIconOnly icon={<Icon icon={icon} size="sm" />} onClick={fn} /></Tip>;
   return (
-    <ContextMenu label="Actions for this answer" items={items}>
+    <ContextMenu label={raw ? "Actions for this message" : "Actions for this answer"} items={items}>
       <div className="ans-wrap">
         {children}
         <HStack gap={0} className="ans-tools">
-          {tool(ClipboardDocumentIcon, 'Copy answer', () => copy('Copied', plain()), KEYS.copyLast)}
-          {onQuote && tool(ChatBubbleBottomCenterTextIcon, 'Quote in message', () => onQuote(text))}
-          {onAgain && tool(ArrowPathIcon, 'Try again', () => onAgain(false))}
-          <MoreMenu label="More actions for this answer" size="sm" items={items} />
+          {tool(ClipboardDocumentIcon, raw ? 'Copy message' : 'Copy answer', () => copy('Copied', plain()), raw ? undefined : KEYS.copyLast)}
+          {onQuote && tool(QuoteIcon, quoteLabel, () => onQuote(text))}
+          {onAgain && tool(ArrowPathIcon, againLabel, () => onAgain(false))}
+          <MoreMenu label={raw ? "More actions for this message" : "More actions for this answer"} size="sm" items={items} />
         </HStack>
       </div>
     </ContextMenu>

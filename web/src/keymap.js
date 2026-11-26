@@ -17,5 +17,7 @@ export const KEYS = {
   computers: 'mod+shift+k',
   plugins: 'mod+shift+x',
   settings: 'mod+,',
+  explain: 'mod+/',
+  look: 'mod+shift+l',
   stop: 'escape',
 };
