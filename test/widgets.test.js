@@ -152,7 +152,9 @@ describe('dayout widget (maps.flisk.si)', () => {
   test('clean keeps what the model may send, with defaults', () => {
     const { widget, input } = parseWidget({ kind: 'dayout', near: 'Breda', kids: [3, 7, 40], km: 7, want: ['swimming', 'golf'] });
     expect(widget.id).toBe('dayout');
-    expect(input).toEqual({ near: 'Breda', date: '', adults: 2, kids: [3, 7], km: 25, want: ['swimming'] });
+    expect(input).toEqual({ near: 'Breda', date: '', adults: 2, kids: [3, 7], km: 25, want: ['swimming'], indoor: false });
+    expect(parseWidget({ kind: 'dayout', near: 'Breda', indoor: true }).input.indoor).toBe(true);
+    expect(parseWidget({ kind: 'dayout', near: 'Breda', indoor: 'yes' }).input.indoor).toBe(false);
     expect(parseWidget({ kind: 'dayout' }).error).toContain('dayout');
   });
   test('calls maps through the binding, draws safe links and tells the model the picks', async () => {
@@ -161,6 +163,8 @@ describe('dayout widget (maps.flisk.si)', () => {
     const { input } = parseWidget({ kind: 'dayout', near: 'Breda', kids: [3, 7], date: '2026-12-05' });
     const r = await WIDGETS.dayout.run(input, { fetch: () => { throw new Error('public fetch'); }, maps });
     expect(asked).toBe('https://maps.flisk.si/api/dayout?near=Breda&adults=2&km=25&limit=8&date=2026-12-05&kids=3%2C7');
+    await WIDGETS.dayout.run({ ...input, indoor: true }, { maps });
+    expect(asked).toEndWith('&indoor=true');
     expect(r.data.places[1].map).toBe('');
     expect(r.data.left[0].why).toBe('Outdoor pool, open May to Aug');
     expect(r.summary).toContain('1. Monkey Town (Indoor playground, 3 km): Indoor, All ages');
@@ -168,5 +172,20 @@ describe('dayout widget (maps.flisk.si)', () => {
   test('an error from maps reaches the model', async () => {
     const maps = async () => Response.json({ error: 'No place found for "Xyz".' }, { status: 400 });
     expect((await WIDGETS.dayout.run({ near: 'Xyz', date: '', adults: 2, kids: [], km: 25, want: [] }, { maps })).error).toBe('maps.flisk.si: No place found for "Xyz".');
+  });
+});
+
+describe('the model knows what day it is', () => {
+  const { taskPrompt, todayNote } = require('../src/prompt.js');
+  test('the prompt says today\'s date, so "tomorrow" can be worked out', () => {
+    const now = new Date('2026-11-29T18:00:00Z');
+    expect(todayNote(now)).toContain('Today is Sunday 29 November 2026 (2026-11-29, UTC)');
+    expect(taskPrompt({ task: 'day out tomorrow', now })).toContain('Today is Sunday 29 November 2026');
+  });
+  test('a day out date that is past or months ahead is a guess, so today is used', () => {
+    const iso = (d) => new Date(Date.now() + d * 864e5).toISOString().slice(0, 10);
+    expect(parseWidget({ kind: 'dayout', near: 'Breda', date: iso(1) }).input.date).toBe(iso(1));
+    expect(parseWidget({ kind: 'dayout', near: 'Breda', date: iso(-30) }).input.date).toBe('');
+    expect(parseWidget({ kind: 'dayout', near: 'Breda', date: iso(180) }).input.date).toBe('');
   });
 });
