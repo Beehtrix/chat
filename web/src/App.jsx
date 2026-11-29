@@ -695,7 +695,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   const pinOne = (c) => storeEdit((l) => togglePin(l, c.id));
   const dupOne = (c) => { storeEdit((l) => duplicateChat(l, c.id)); toast({body: 'Duplicated "' + chatLabel(c) + '"'}); };
   const chatUrl = (c) => location.origin + location.pathname + '#chat=' + encodeURIComponent(c.id);
-  const linkOne = (c) => { copy(chatUrl(c)); toast({body: 'Link copied. It opens this chat in this browser.'}); };
+  const linkOne = (c) => { void copy(chatUrl(c)); toast({body: 'Link copied. It opens this chat in this browser.'}); };
   const tabOne = (c) => { window.open(chatUrl(c), '_blank', 'noopener'); };
   const openChat = (c) => { newChat(); hist.current = c.msgs.slice(); memo.current = {text: c.memo || '', n: c.memoN || 0, busy: false}; setChatId(c.id);
     const out = []; for (let i = 0; i < c.msgs.length; i++) if (c.msgs[i].role === 'user') out.push({old: true, task: c.msgs[i].content, files: [], t: {...newTurn(c.msgs[i].content), answer: (c.msgs[i + 1] && c.msgs[i + 1].role === 'assistant') ? c.msgs[i + 1].content : '', status: 'Done'}});
