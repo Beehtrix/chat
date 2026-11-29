@@ -4,6 +4,13 @@
 const POLITE = [['please'], ['can', 'you'], ['could', 'you']];
 const PROFILES = [[['by', 'car'], 'car'], [['driving'], 'car'], [['by', 'bike'], 'bike'], [['by', 'bicycle'], 'bike'], [['cycling'], 'bike'], [['by', 'foot'], 'foot'], [['on', 'foot'], 'foot'], [['walking'], 'foot']];
 
+// Drops trailing . , ! ? with a loop, not a regex, so a long run of them cannot cost super-linear time.
+const trimEnd = (s) => {
+  let e = s.length;
+  while (e > 0 && '.,!?'.includes(s[e - 1])) e--;
+  return s.slice(0, e);
+};
+
 function words(raw) {
   let w = raw.split(/\s+/);
   for (let again = true; again; ) {
@@ -19,7 +26,7 @@ export function parseMapsCommand(text) {
   const raw = String(text || '').trim();
   if (!raw || raw.length > 200) return null;
   const w = words(raw);
-  const l = w.map((x) => x.toLowerCase().replace(/[.,!?]+$/, ''));
+  const l = w.map((x) => trimEnd(x.toLowerCase()));
 
   if (['directions', 'route', 'navigate'].includes(l[0]) && l[1] === 'from') {
     const j = l.indexOf('to', 2);
@@ -30,7 +37,7 @@ export function parseMapsCommand(text) {
       if (end - tail.length > j + 1 && tail.every((x, k) => l[end - tail.length + k] === x)) { profile = p; end -= tail.length; break; }
     }
     const from = w.slice(2, j).join(' ').trim();
-    const to = w.slice(j + 1, end).join(' ').trim().replace(/[.,!?]+$/, '');
+    const to = trimEnd(w.slice(j + 1, end).join(' ').trim());
     return from && to ? { cmd: 'directions', from, to, profile } : null;
   }
 

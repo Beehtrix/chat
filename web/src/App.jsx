@@ -525,7 +525,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
     const cid = 'c' + Date.now() + Math.random().toString(36).slice(2, 6);
     const show = (answer) => setTurns((all) => all.map((x) => (x.cid === cid ? {...x, t: {...x.t, answer}} : x)));
     setTurns((all) => [...all, {cid, task: text, files: [], t: {...newTurn(text), answer: c.live ? connectorWorking(c) : connectorReply(c), status: 'Done'}}]);
-    if (c.live) runLiveConnector(c).then((r) => { show(r.text); if (r.needs === 'linear') setNotice('Add your Linear key in Settings, Connectors.'); });
+    if (c.live) runLiveConnector(c).then((r) => { show(r.text); if (r.needs === 'linear') setNotice('Add your Linear key in Settings, Connectors.'); }).catch(() => {});
     return true;
   };
   const toHistorySearch = (text) => {
