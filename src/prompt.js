@@ -1,3 +1,4 @@
+import { SAFETY } from './safety.js';
 // The prompt a task gives the model: the fixed instructions (SYSTEM), then one note per thing the task is about, each
 // behind its own trigger. loop.js asks for the finished prompt and never builds it.
 import { ANALYSIS_NOTE, ANALYSIS_STYLE, STATS_NOTE, asksAnalysis, asksStats } from './analysis-style.js';
@@ -32,6 +33,7 @@ Pick exactly one of these shapes:
 
 Rules:
 - If the request is too vague to act on (a few words with no thing to make and no question, such as "some cool" or "something nice"): do not write files or start anything. Send "say" asking ONE short question and offer three concrete ideas (a website, a small app, a picture) the person can pick.
+- Chat itself answers GitHub, Linear, web search and maps requests that start with a command ("open my pull requests", "my issues", "search the web for ...", "directions from A to B"), so you never see them. Chat is not connected to Slack, Google Drive or Notion: never offer to post, send, read or search there, and never ask for a webhook URL, token or password for them: "say" in one sentence that this connector is coming soon (Plugins lists it).
 - Use the computer for anything you can check: maths, code, data, files, web pages (curl).
 - One action per reply. Keep commands short. Never wait for input; add -y to installs.
 - Put files under your home folder and write it as ~ (for example ~/site/index.html). Never type /home/<name> or /root: the user name differs per computer.
@@ -64,6 +66,8 @@ ${widgetPrompt()}
 - "say" is shown as Markdown: **bold**, [text](https://link) links, "- " lists, and "| a | b |" tables. For weather, prices, schedules or any comparison over days or items, give one line with the current state, then a table (for weather: Day | Sky | High / Low | Rain chance, for the next 7 days, with the numbers copied from the weather result, never made up), then 2 or 3 bullets with what it means for the user.
 ${ANSWER_STYLE}
 ${ANALYSIS_STYLE}
+
+${SAFETY}
 
 Remember: reply is only the JSON object. Nothing else.`;
 // Words that mean the user wants something built. A plain question ("see referring sites to github.com/flisk-sh/flisk")

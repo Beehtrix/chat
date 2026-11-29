@@ -25,6 +25,13 @@ export const UK = {
   'Runs on a real computer · Fleet picks the cheapest': 'Працює на справжньому комп’ютері · Fleet обирає найдешевший',
   'New: voice talk': 'Нове: голосова розмова',
   'What should we build?': 'Що будуємо?',
+  'Make real websites and apps from a sentence': 'Створюйте справжні сайти та застосунки з одного речення',
+  'Describe a website or app. Get a live link.': 'Опишіть сайт або застосунок. Отримайте робоче посилання.',
+  'What shall we make today?': 'Що будемо робити сьогодні?',
+  'Free, no sign-up. Pick an example or type your own.': 'Безкоштовно, без реєстрації. Виберіть приклад або напишіть свій.',
+  'Ask a question, or describe a website or app.': 'Задайте питання або опишіть сайт чи застосунок.',
+  'Flisk Chat makes them on a computer that is yours. You can look around first.': 'Flisk Chat створює їх на комп’ютері, який належить вам. Спочатку можна оглянутися.',
+  'Tap to try:': 'Натисніть, щоб спробувати:',
   'Just talk. Flisk builds it.': 'Просто говоріть. Flisk збудує.',
   'Good morning': 'Доброго ранку',
   'Good afternoon': 'Добрий день',
@@ -187,6 +194,9 @@ export const UK = {
   'The free AI is busy right now. Try again in a minute, or keep going free with your own OpenRouter account.': 'Безкоштовний ШІ зараз зайнятий. Спробуйте за хвилину або продовжте безкоштовно зі своїм акаунтом OpenRouter.',
   "You've used today's free tasks": 'Ви використали безкоштовні завдання на сьогодні',
   'sign in first': 'спершу увійдіть',
+  'say which connector': 'скажіть, який конектор',
+  'sign in with GitHub first': 'спершу увійдіть через GitHub',
+  'only Linear needs a key': 'ключ потрібен лише для Linear',
   'nothing to say': 'нічого сказати',
   'say something first': 'спершу щось скажіть',
   'nothing to remember': 'нічого запам’ятовувати',
@@ -421,3 +431,24 @@ Object.assign(UK, {
   'Open Computers': 'Відкрити «Комп’ютери»',
   'Account, reviews, computers': 'Обліковий запис, рев’ю, комп’ютери',
 });
+
+// The new app (src/app-page.js): the live status line, the steps and the computer cards.
+Object.assign(UK, {
+  'Working': 'Працюю',
+  'Starting a computer': 'Запускаю комп’ютер',
+  'Starting a computer in this tab': 'Запускаю комп’ютер у цій вкладці',
+  'Computer stopped': 'Комп’ютер зупинено',
+  'Running a command': 'Виконую команду',
+  'Writing files': 'Записую файли',
+  'Publishing': 'Публікую',
+  'Searching the web': 'Шукаю в інтернеті',
+  'Connect my own': 'Підключити свій',
+  'This task needs a computer, and this browser cannot start one. Connect your own.': 'Для цього завдання потрібен комп’ютер, а цей браузер не може його запустити. Підключіть свій.',
+  'Free computer tasks': 'Безкоштовні завдання на комп’ютері',
+  'Tasks that ran on a computer, in this tab or in the cloud.': 'Завдання, виконані на комп’ютері: у цій вкладці або в хмарі.',
+});
+UK_PATTERNS.push(
+  [/^Thinking, step (\d+)$/, (m) => `Думаю, крок ${m[1]}`],
+  [/^Computer ready on (.+)$/, (m) => `Комп’ютер готовий: ${m[1]}`],
+  [/^Searching the web: (.+)$/, (m) => `Шукаю в інтернеті: ${m[1]}`],
+);

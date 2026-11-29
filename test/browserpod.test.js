@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { cspWithPod, handle, podBase, inferenceOrigin, withFrame } from '../src/index.js';
-import { BROWSER_NOTE, browserComputer, runOverSocket } from '../src/browserpod.js';
+import { BROWSER_NOTE, PYTHON_NOTE, browserComputer, noteFor, runOverSocket } from '../src/browserpod.js';
 import { appPage } from '../src/page.js';
 import { makeSession } from '../src/session.js';
 import { fakeD1 } from './d1.js';
@@ -121,6 +121,26 @@ describe('a task over the socket', () => {
     expect(BROWSER_NOTE).toMatch(/NO internet/);
   });
 
+  test('a tab whose pod has Python tells the model it can use python3', async () => {
+    const t = tab();
+    const s = fakeSocket(t.page);
+    const seen = [];
+    const model = scripted(['{"say":"ok"}']);
+    const gate = async () => ({ model: (m) => (seen.push(m), model()), maxSteps: 4, modelName: 'Flisk Wolf', vision: false });
+    const job = runOverSocket(s, { gate, origin: ORIGIN, publish: async () => ({ error: 'no' }) });
+    s.say({ type: 'task', task: 'simulate 1000 dice rolls', history: [], files: [], pod: { engine: 'unkernel', python: true } });
+    await job;
+    expect(seen[0][0].content).toContain(PYTHON_NOTE.trim());
+    expect(seen[0][0].content).not.toContain(BROWSER_NOTE.trim());
+  });
+
+  test('noteFor: Python only when the page says so', () => {
+    expect(noteFor({ engine: 'unkernel', python: true })).toBe(PYTHON_NOTE);
+    for (const p of [undefined, null, 'x', { python: 'true' }, { engine: 'v86', python: false }]) expect(noteFor(p)).toBe(BROWSER_NOTE);
+    expect(PYTHON_NOTE).toMatch(/HAS python3/);
+    expect(PYTHON_NOTE).toMatch(/NO internet/);
+  });
+
   test('settle runs once after the task, and not for a refused one', async () => {
     const t = tab();
     const s = fakeSocket(t.page);
@@ -152,6 +172,18 @@ describe('a task over the socket', () => {
       expect(s.sent[0]).toMatchObject({ type: 'refused', ...want });
       expect(gated).toBe(refuse ? 1 : 0);
       expect(s.closed).toBe(true);
+    }
+  });
+
+  test('a task up to 6000 characters runs; one more is refused', async () => {
+    for (const [len, ok] of [[6000, true], [6001, false]]) {
+      const s = fakeSocket();
+      let gated = 0;
+      const job = runOverSocket(s, { gate: async () => (gated++, { refuse: { status: 400, error: 'no' } }), origin: ORIGIN });
+      s.say({ type: 'task', task: 'x'.repeat(len) });
+      await job;
+      expect(gated).toBe(ok ? 1 : 0);
+      if (!ok) expect(s.sent[0]).toMatchObject({ type: 'refused', error: 'keep the task under 6000 characters' });
     }
   });
 

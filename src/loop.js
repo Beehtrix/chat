@@ -1,4 +1,5 @@
 import { asksAnalysis } from './analysis-style.js';
+import { fence } from './safety.js';
 import { sayStreamer } from './say-stream.js';
 import { BAD_REPLIES, modelShown, SUBREQUESTS_RE, SUBREQUESTS_USED } from './model.js';
 import { MAX_STEPS, asksToBuild, githubSourceIn, isBigApp, taskPrompt } from './prompt.js';
@@ -10,6 +11,7 @@ import { cleanSite, LAYOUTS, photoPrompt, renderSite } from './sites.js';
 import { scrub, setupGithub } from './github.js';
 import { searchWords, sourcesNote, splitPoints, wantsLookup, withSources } from './lookup.js';
 import { answerFromWeb, cleanQuery, formatResults, modeNote, searchWeb } from './search.js';
+import { isPdfFile, parseOcrCommand } from './ocr.js';
 
 export { MAX_STEPS };
 // A layout page carries its fonts and a photo, so it may be bigger than a hand-written page.
@@ -22,7 +24,7 @@ const GIVE_UP = /\b(api key|apikey|access token|please provide|provide a valid|y
 export const BYO_STEPS = 16;
 export const MAX_WORKER = 100_000;
 export const GITHUB_STEPS = 20; // a fork-to-PR run needs more than 16 actions, but Workers Free stops at 50 subrequests per run (a 32-action run died at 25)
-export const MAX_TASK = 2000;
+export const MAX_TASK = 6000;
 const OUT_CHARS = 1500;
 
 
@@ -219,6 +221,13 @@ export function parseAction(text) {
       if (typeof a?.say === 'string') return { type: 'say', text: a.say };
     } catch {}
   }
+  // The whole reply is one JSON object that is no action we know (a model guessing a tool: {"curl": "https://..."}, {"tool": ...}).
+  // Never an answer to show: ask again, naming the actions that exist.
+  if (start === 0 && end === s.length - 1) {
+    let o = null;
+    try { o = JSON.parse(s); } catch {}
+    if (o && typeof o === 'object' && !Array.isArray(o)) return { type: 'bad', text: s, why: 'That is not an action chat knows. Reply with exactly one JSON action: {"say": "..."} to answer, or run, write, read, publish, share, search or widget. To fetch a web page, use {"search": "<words>"} or the web widget, not curl.' };
+  }
   // An action that starts but never closes (the answer was cut off at the length limit, often a long file with no } in
   // it) is a bad reply to retry, never an answer to show.
   if (start >= 0 && /^\s*\{\s*"(run|write|read|publish|worker|image|site|video|system|share|search|widget)"\s*:/.test(s.slice(start))) return { type: 'bad', text: s };
@@ -243,6 +252,8 @@ const TOOL_TAGS = /<\|DSML\|>[\s\S]*?<\|\/DSML\|>|<\/?(?:invoke|parameter|tool_c
 export function guardAnswer(text) {
   const orig = String(text ?? '');
   let t = unwrapName(orig.replace(TOOL_TAGS, '').trim());
+  // A bare JSON object with no "say" is plumbing, never words for a person.
+  if (/^\s*\{/.test(t)) { try { const o = JSON.parse(t); if (o && typeof o === 'object' && !Array.isArray(o) && typeof o.say !== 'string') return { text: '', changed: true, empty: true }; } catch {} }
   for (let i = 0; i < 3 && PLUMBING_START.test(t); i++) {
     const m = /^\s*(?:```(?:json)?\s*)?\{\s*"say"/.test(t);
     if (!m) { t = ''; break; } // another action: there are no words in it
@@ -435,12 +446,14 @@ const SCAFFOLD = /\bflisk\s+create\b|flisk\.sh\/install\.sh/;
 
 // Kinds picked in the chat that make something other than a picture: the name is what the model is told.
 export const BUILD_KINDS = { website: 'a website to build', build: 'a website, app or system to build', app: 'a small app to build', system: 'a system to build' };
-export async function runTask({ grade = null, stream = false, decision = null, classify = null, task, history = [], github = undefined, origin = 'https://chat.flisk.si', model, computer, publish, photo = async () => '', saveImage = null, track = {}, saveVideo = async () => ({ error: 'videos are not set up here' }), lookupFacts = null, mode = 'chat', search = null, fetchImpl = fetch, citable = null, order = [], files = [], vision = false, modelName = '', note = '', lang = '', kind = '', memo = '', emit = () => {}, maxSteps = MAX_STEPS, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+export async function runTask({ grade = null, stream = false, decision = null, classify = null, task, history = [], github = undefined, origin = 'https://chat.flisk.si', model, computer, publish, photo = async () => '', saveImage = null, ocrText = null, plugin = '', track = {}, saveVideo = async () => ({ error: 'videos are not set up here' }), lookupFacts = null, mode = 'chat', search = null, fetchImpl = fetch, citable = null, maps = null, order = [], files = [], vision = false, modelName = '', note = '', lang = '', kind = '', memo = '', emit = () => {}, maxSteps = MAX_STEPS, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+  const wantsOcr = (plugin === 'studio.ocr' || !!parseOcrCommand(task)) && files.some((f) => f.image || isPdfFile(f));
   const where = files.length ? `\n\nThe user attached ${files.length} file(s), already on the computer in the current folder: ${files.map((f) => f.path).join(', ')}. Use them.` : '';
   // A model that sees images gets the attached pictures themselves, not only the file on the computer.
   const pics = vision ? files.filter((f) => f.image && f.content.length <= 1_400_000) : []; // about 1 MB: bigger pictures stay on the computer only
+  const ocrPrompt = wantsOcr ? ' Transcribe all readable text in the attached image(s) accurately, preserving line breaks and reading order. Reply with {"say": "<extracted text>"} and do not start a computer.' : '';
   const first = pics.length
-    ? [{ type: 'text', text: `${task}${where} The picture${pics.length > 1 ? 's are' : ' is'} also shown to you here: look at ${pics.length > 1 ? 'them' : 'it'} to answer.` }, ...pics.map((f) => ({ type: 'image_url', image_url: { url: `data:${f.image};base64,${f.content}` } }))]
+    ? [{ type: 'text', text: `${task}${where} The picture${pics.length > 1 ? 's are' : ' is'} also shown to you here: look at ${pics.length > 1 ? 'them' : 'it'} to answer.${ocrPrompt}` }, ...pics.map((f) => ({ type: 'image_url', image_url: { url: `data:${f.image};base64,${f.content}` } }))]
     : task + where;
   // The page sends the new task as the last history entry too: drop it so the model gets the task once.
   const past = Array.isArray(history) ? history.slice() : [];
@@ -481,7 +494,7 @@ export async function runTask({ grade = null, stream = false, decision = null, c
       webNote = `\n\nWEB RESULTS for "${q}" (chat searched the web for you just now). Answer from these and cite them as [1], [2]. Send {"search": "<other words>"} only if they do not answer the question:\n\n${formatResults(found.results)}`;
     }
   }
-  const messages = [{ role: 'system', content: system + sourcesNote(sources) + webNote }, ...cleanHistory(past), { role: 'user', content: first }];
+  const messages = [{ role: 'system', content: system + sourcesNote(sources) + webNote }, ...cleanHistory(past), { role: 'user', content: typeof first === 'string' ? fence(first, 'task') : first.map((part) => (part?.type === 'text' ? { ...part, text: fence(part.text, 'task') } : part)) }];
   let podId = null;
   let provider = null;
   const steps = [];
@@ -533,7 +546,7 @@ export async function runTask({ grade = null, stream = false, decision = null, c
     if (!pic) {
       // The chat model writes the picture as SVG. A busy free model is short-lived, so it is asked again after the same waits as the main loop.
       for (let attempt = 0; !pic && attempt <= BUSY_WAITS.length; attempt++) {
-        const r = await Promise.race([model([{ role: 'system', content: SVG_ASK }, { role: 'user', content: spec.prompt.replace(/,\s*(a photorealistic photo.*|high detail)$/i, '') }]), new Promise((_, no) => setTimeout(() => no(new Error('svg took too long')), 60_000))]).catch((e) => { console.warn('svg picture failed:', String(e?.message || e).slice(0, 200)); return null; });
+        const r = await Promise.race([model([{ role: 'system', content: SVG_ASK }, { role: 'user', content: fence(spec.prompt.replace(/,\s*(a photorealistic photo.*|high detail)$/i, ''), 'task') }]), new Promise((_, no) => setTimeout(() => no(new Error('svg took too long')), 60_000))]).catch((e) => { console.warn('svg picture failed:', String(e?.message || e).slice(0, 200)); return null; });
         const svg = cleanSvg(r?.text);
         if (svg) { pic = svgDataUrl(svg); break; }
         busy = r?.kind === 'busy';
@@ -549,6 +562,20 @@ export async function runTask({ grade = null, stream = false, decision = null, c
     links.push(saved.url);
     return { url: saved.url };
   };
+  if (wantsOcr) {
+    const text = ocrText ? await Promise.resolve(ocrText(files)).catch(() => '') : '';
+    if (text) {
+      stats.firstAction = 'ocr';
+      emit({ type: 'note', target: 'Reading text from the attached file' });
+      emit({ type: 'answer', text });
+      return await finish(text);
+    }
+    if (!pics.length && !files.some(isPdfFile)) {
+      const msg = 'Sorry, I could not read the text from that photo right now. Try again in a minute, or choose a model that can see images in Settings.';
+      emit({ type: 'answer', text: msg });
+      return await finish(msg);
+    }
+  }
   if (direct) {
     stats.firstAction = 'image';
     const r = await drawImage(direct);
@@ -686,11 +713,11 @@ export async function runTask({ grade = null, stream = false, decision = null, c
         if (found.error) {
           emit({ type: 'output', error: found.error });
           steps.push({ action, error: found.error });
-          messages.push({ role: 'user', content: `Error: ${found.error}\n\nTry other words once, or "say" what you know and that the search found nothing.` });
+          messages.push({ role: 'user', content: `${fence(`Error: ${found.error}`, 'tool_output')}\n\nTry other words once, or "say" what you know and that the search found nothing.` });
         } else {
           emit({ type: 'websources', query: action.query, results: found.results });
           steps.push({ action, sources: found.results.length });
-          messages.push({ role: 'user', content: `Web results for "${action.query}":\n\n${formatResults(found.results)}\n\nNext action as JSON only (usually "say", citing [1], [2]).` });
+          messages.push({ role: 'user', content: `${fence(`Web results for "${action.query}":\n\n${formatResults(found.results)}`, 'tool_output')}\n\nNext action as JSON only (usually "say", citing [1], [2]).` });
         }
         continue;
       }
@@ -728,7 +755,7 @@ export async function runTask({ grade = null, stream = false, decision = null, c
       if (action.type === 'widget') {
         const w = parseWidget(action.raw);
         if (w.error) {
-          messages.push({ role: 'user', content: `Error: ${w.error}\n\nNext action as JSON only.` });
+          messages.push({ role: 'user', content: `${fence(`Error: ${w.error}`, 'tool_output')}\n\nNext action as JSON only.` });
           continue;
         }
         widget = w;
@@ -746,18 +773,18 @@ export async function runTask({ grade = null, stream = false, decision = null, c
             webSeen.add(key);
             webReads++;
           }
-          const r = await w.widget.run(w.input, { fetch: fetchImpl, citable });
+          const r = await w.widget.run(w.input, { fetch: fetchImpl, citable, maps });
           if (r.error && SUBREQUESTS_RE.test(r.error)) {
             emit({ type: 'error', error: SUBREQUESTS_USED, kind: 'subrequests' });
             return await finish(null, SUBREQUESTS_USED);
           }
           if (r.error) {
             emit({ type: 'output', error: r.error });
-            messages.push({ role: 'user', content: `Error: ${r.error}\n\nNext action as JSON only.` });
+            messages.push({ role: 'user', content: `${fence(`Error: ${r.error}`, 'tool_output')}\n\nNext action as JSON only.` });
           } else {
             emit({ type: 'widget', kind: w.widget.id, data: r.data });
             steps.push({ action, widget: w.widget.id });
-            messages.push({ role: 'user', content: `${r.summary}\n\nNext action as JSON only (usually "say").` });
+            messages.push({ role: 'user', content: `${fence(r.summary, 'tool_output')}\n\nNext action as JSON only (usually "say").` });
           }
           continue;
         }
@@ -812,7 +839,7 @@ export async function runTask({ grade = null, stream = false, decision = null, c
         }
         shown = { error: r.error };
       } else if (widget) {
-        const r = await widget.widget.run(widget.input, { fetch: fetchImpl, citable, computer, podId });
+        const r = await widget.widget.run(widget.input, { fetch: fetchImpl, citable, maps, computer, podId });
         if (r.error) shown = { error: r.error };
         else {
           emit({ type: 'widget', kind: widget.widget.id, data: r.data });
@@ -838,7 +865,7 @@ export async function runTask({ grade = null, stream = false, decision = null, c
           shown = { error: 'Refused: that is far shorter than the working page already there, so it would blank the website. Keep the generated page and go straight to share, or write the whole page.' };
           emit({ type: 'output', error: shown.error });
           steps.push({ action, output: shown });
-          messages.push({ role: 'user', content: `${JSON.stringify(shown)}\n\nNext action as JSON only.` });
+          messages.push({ role: 'user', content: `${fence(JSON.stringify(shown), 'tool_output')}\n\nNext action as JSON only.` });
           continue;
         }
         const source = fliskGenerated(action.path);
@@ -847,7 +874,7 @@ export async function runTask({ grade = null, stream = false, decision = null, c
           shown = { error: `Refused: ${action.path} is generated by Flisk, and flisk up writes it again, so this edit would be lost. Change ${source} (then run flisk up) or your own code in src/ instead.` };
           emit({ type: 'output', error: shown.error });
           steps.push({ action, output: shown });
-          messages.push({ role: 'user', content: `${JSON.stringify(shown)}\n\nNext action as JSON only.` });
+          messages.push({ role: 'user', content: `${fence(JSON.stringify(shown), 'tool_output')}\n\nNext action as JSON only.` });
           continue;
         }
         const r = await computer.write(podId, action.path, action.content);
@@ -959,7 +986,7 @@ export async function runTask({ grade = null, stream = false, decision = null, c
             : shown.written
               ? `Wrote ${shown.written}`
               : `Content:\n${shown.content}`;
-      messages.push({ role: 'user', content: `${note}\n\nNext action as JSON only.` });
+      messages.push({ role: 'user', content: `${fence(note, 'tool_output')}\n\nNext action as JSON only.` });
     }
     return await finish(null, 'ran out of steps');
   } catch (e) {

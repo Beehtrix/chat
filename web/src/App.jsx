@@ -1,3 +1,4 @@
+import { keepComposerFocused } from './autofocus.js';
 import {useState, useEffect, useRef, useCallback} from 'react';
 import {focusComposer, AnswerBar, AnswerMenu, AskFirst, ShortcutHints, LongPill, PLACEHOLDER, frame, readSlash, useAnswerKeys, useHeldModifier} from './Modes.jsx';
 import {Tip, ExplainContext} from './Tip.jsx';
@@ -21,6 +22,8 @@ import {Widget, WorkerCard, BrowserAnswer} from './Cards.jsx';
 import {PagePanel} from './Panel.jsx';
 import {StudioPanel, sendToStudio} from './Studio.jsx';
 import {PluginsDialog} from './Plugins.jsx';
+import {FaviconsDialog} from './Favicons.jsx';
+import {parseIconCommand} from './favicons.js';
 import {HeicDialog} from './Heic.jsx';
 import {parseHeicCommand, isConvertibleFile} from './heic.js';
 import {SignPdfDialog} from './SignPdf.jsx';
@@ -28,8 +31,10 @@ import {parseSignPdfCommand} from './sign-pdf.js';
 import {parseStudioCommand} from './studio-commands.js';
 import {parseChatCommand} from './chat-commands.js';
 import {parseHistorySearchCommand, searchChatHistory, matchesChat, formatHistorySummary} from './history-search.js';
+import {parseOcrCommand, isPhotoFile} from '../../src/ocr.js';
 import {isReadAloudCommand, resultText, createReader} from './read-aloud.js';
 import {parseVoiceCommand} from './voice-commands.js';
+import {parseConnectorCommand, connectorReply, connectorWorking, runLiveConnector} from './connector-commands.js';
 import {newTurn, applyEv, nextSteps, chatTitle, shownText, liveText, pictures, wantsVoice, resetText} from './events.js';
 import {QuestionMarkCircleIcon} from '@heroicons/react/24/outline';
 import {AppShell, useAppShellMobile} from '@astryxdesign/core/AppShell';
@@ -59,6 +64,9 @@ const SLASH = [{character: '/', menuLabel: 'Answer modes', emptySearchText: 'No 
   {id: 'fast', label: 'fast', description: 'Quick answer'}, {id: 'ask', label: 'ask', description: 'Ask me first'}, {id: 'long', label: 'long', description: 'Take your time'}], {keywords: (i) => [i.description]}),
   renderItem: (i) => <HStack gap={2}><Text weight="semibold">{'/' + i.label}</Text><Text color="secondary">{i.description}</Text></HStack>,
   onSelect: (i) => '/' + i.label + ' '}];
+// The sites that frame /embed (see embedCsp in src/app-page.js) and may send it context or a question.
+const EMBED_PARENTS = ['https://grow.flisk.si', 'https://founder.flisk.si'];
+
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const MODES = {ask: ['chat', 'answer'], build: ['build', 'website'], search: ['search', 'answer'], video: ['create', 'video'], computer: ['computer', 'answer']};
 const TEXTY = /\.(txt|md|json|csv|js|mjs|ts|tsx|jsx|py|html|css|yml|yaml|toml|xml|sh|sql|go|rs|java|c|h|cpp|rb|php|log|env)$/i;
@@ -148,8 +156,8 @@ function Answer({t, onAgain, onPick, onPreview, openUrl, onOpenChat, onQuote}) {
       </VStack>}
       {t.sources.length > 0 && <HStack gap={2} wrap="wrap">{t.sources.slice(0, 8).map((s, i) => <Button key={s.url} label={'[' + (i + 1) + '] ' + s.title} size="sm" variant="secondary" href={s.url} target="_blank" />)}</HStack>}
       {t.error && <ErrorCard t={t} onPick={onPick} />}
-      {t.needPod && <Card><VStack gap={2}><Text>This task needs a computer. Start one for it, or connect your own.</Text>
-        <HStack gap={2}><Button label="Start a computer and run it" variant="primary" onClick={() => onAgain(true)} /><Button label="Connect my own" variant="secondary" onClick={() => onPick('connect-computer')} /></HStack></VStack></Card>}
+      {t.needPod && <Card><VStack gap={2}><Text>This task needs a computer, and this browser cannot start one. Connect your own.</Text>
+        <HStack gap={2}><Button label="Connect my own" variant="primary" onClick={() => onPick('connect-computer')} /></HStack></VStack></Card>}
     </>
   );
 }
@@ -167,6 +175,9 @@ function ErrorCard({t, onPick}) {
 
 // The one big sign-in button of the signed-out home page. The utm tag tells analytics which button brought the visit; /auth/start ignores it.
 const HERO_SIGNIN = '/auth/start?utm_source=chat&utm_medium=cta&utm_campaign=free-key';
+
+// Only what the limit card reads is kept from the server's answer.
+const limitInfo = (body, task) => ({error: body?.error, limit: body?.limit, resetsIn: body?.resetsIn, task});
 
 function LimitCard({info, task, onPick}) {
   const err = info.error ? (info.error.endsWith('.') ? info.error : info.error + '.') : 'You used all ' + (info.limit || '') + ' free tasks today.';
@@ -289,6 +300,8 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   const [limit, setLimit] = useState(null);
   const [notice, setNotice] = useState('');
   const [plugOpen, setPlugOpen] = useState(false);
+  const [iconsOpen, setIconsOpen] = useState(false);
+  const [iconsFile, setIconsFile] = useState(null);
   const [heicOpen, setHeicOpen] = useState(false);
   const [heicFiles, setHeicFiles] = useState([]);
   const [signPdfOpen, setSignPdfOpen] = useState(false);
@@ -309,25 +322,33 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   const [filter, setFilter] = useState('');
   const hist = useRef([]);
   const memo = useRef({text: '', n: 0, busy: false});
-  // Embedded in grow.flisk.si: the page sends the plan it shows and some things worth asking. The plan seeds the chat's memory, so
-  // every answer knows it; the suggestions rotate in the box as the placeholder. Only Grow may send this.
+  // Embedded in grow.flisk.si or founder.flisk.si: the page sends what it shows (a plan, a business) and some things worth asking.
+  // The context seeds the chat's memory, so every answer knows it; the suggestions rotate in the box as the placeholder.
+  // 'chat:fill' puts a question in the box for the person to send (never sends it). Only these two sites may talk to the embed.
   const [hints, setHints] = useState([]);
   const [hintAt, setHintAt] = useState(0);
   useEffect(() => {
     if (!BOOT.embed) return undefined;
     const on = (e) => {
-      if (e.origin !== 'https://grow.flisk.si' || !e.data || e.data.type !== 'grow:context') return;
+      if (!EMBED_PARENTS.includes(e.origin) || !e.data) return;
+      if (e.data.type === 'chat:fill') { setValue(String(e.data.text || '').slice(0, 500)); return; }
+      if (e.data.type !== 'grow:context' && e.data.type !== 'chat:context') return;
       const c = String(e.data.context || '').slice(0, 1500);
       if (c) memo.current = {...memo.current, text: c};
       if (Array.isArray(e.data.suggestions)) setHints(e.data.suggestions.map((x) => String(x).slice(0, 80)).filter(Boolean).slice(0, 8));
     };
     addEventListener('message', on);
-    if (parent !== window) parent.postMessage({type: 'chat:ready'}, 'https://grow.flisk.si');
+    // The page that framed us is one of these; a message to the other origin is simply not delivered.
+    if (parent !== window) for (const o of EMBED_PARENTS) parent.postMessage({type: 'chat:ready'}, o);
     return () => removeEventListener('message', on);
   }, []);
   useEffect(() => { if (hints.length < 2) return undefined; const t = setInterval(() => setHintAt((n) => n + 1), 4000); return () => clearInterval(t); }, [hints]);
   const ctl = useRef(null);
   const fileIn = useRef(null);
+  // Ready to type on open. ChatComposerInput ignores autoFocus on its editor, so focus it through its handle.
+  // Not on touch screens, where focus would pop the keyboard up over the page.
+  const composerInput = useRef(null);
+  useEffect(() => keepComposerFocused(() => composerInput.current, { touch }), []);
   const ctx = {on: explain, show: setCaption};
   useKeyboardViewport();
   // A task is running: ask before the tab is closed or reloaded, as /classic does (#352).
@@ -393,7 +414,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
     setTurns((all) => (opts.reuse ? all : [...all, {task, files: sendFiles.map((f) => f.name), t}]));
     setLimit(null); setBusy(true);
     const ac = new AbortController(); ctl.current = ac;
-    const payload = {mode: m, pod: !!opts.pod, cat, task: opts.send || task, history: hist.current.slice(-6).map((x) => ({role: x.role, content: x.content})), lang: task.length > 3 ? lang(task) : '', memo: memo.current.text, ui: '', providers: picked, files: sendFiles, ai: aiBlock(), ...(opts.plugin ? {plugin: opts.plugin} : {})};
+    const payload = {mode: m, pod: !!opts.pod, cat, task: opts.send || task, history: hist.current.slice(-6).map((x) => ({role: x.role, content: x.content})), lang: task.length > 3 ? lang(task) : '', memo: memo.current.text, ui: window.__LANG === 'uk' ? 'uk' : '', providers: picked, files: sendFiles, ai: aiBlock(), ...(opts.plugin ? {plugin: opts.plugin} : {})};
     if (opts.long && !opts.reuse) startLong(idx, payload);
     let res;
     try { res = await runTask(payload, (ev) => put(applyEv(t, ev)), ac.signal); }
@@ -403,19 +424,20 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
       // Keep the task (and its files) so it runs on its own once the visitor is back from GitHub sign-in, as on /classic.
       try { sessionStorage.setItem('chat_pending', String(task).slice(0, 8000)); if (sendFiles.length) sessionStorage.setItem('chat_pending_files', JSON.stringify(sendFiles)); } catch (e) { /* storage blocked or files too big */ }
       setTurns((all) => all.slice(0, -1)); setNotice('Sign in with GitHub to run tasks.'); return; }
-    if (res.status === 429) { setTurns((all) => all.slice(0, -1)); setLimit({...res.body, task}); return; }
+    if (res.status === 429) { setTurns((all) => all.slice(0, -1)); setLimit(limitInfo(res.body, task)); return; }
     // No cloud computer connected: run the task on the small Linux in this tab, as /classic does. If the tab cannot start it,
     // the card to connect a computer is shown instead.
-    if (res.status === 409 && podOk()) {
+    // The model asked for a computer mid-answer (needcomputer): start it at once, with no button to press first.
+    if ((res.status === 409 || (res.status === 200 && t.needPod)) && podOk()) {
       setBusy(true); ctl.current = ac;
-      put({...t, status: 'Starting a computer in this tab'});
+      put({...t, needPod: false, status: 'Starting a computer in this tab'});
       if (await getPod().then(() => true, () => false)) {
         try { res = await runInBrowser(payload, (ev) => put(applyEv(t, ev)), ac.signal); }
         catch (e) { res = {status: e.name === 'AbortError' ? 0 : -1}; }
       }
       setBusy(false); ctl.current = null;
       if (res.status === -1) { put({...t, error: {message: 'The computer in this tab stopped before the task finished. Try again.', kind: 'busy'}}); return; }
-      if (res.status === 429) { setTurns((all) => all.slice(0, -1)); setLimit({...res.body, task}); return; }
+      if (res.status === 429) { setTurns((all) => all.slice(0, -1)); setLimit(limitInfo(res.body, task)); return; }
     }
     if (res.status === 409) { put({...t, needPod: true}); return; }
     if (res.status && res.status !== 200) { put({...t, error: {message: (res.body && res.body.error) || 'Something went wrong.', kind: 'other'}}); return; }
@@ -457,7 +479,26 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
     return true;
   };
   // With Studio open, "remove the background", "crop to square", "make it an instagram story" or "make a meme", spoken or typed, goes to the editor, not to the chat.
-  const toStudio = (text) => { const c = studio && parseStudioCommand(text); return !!c && sendToStudio(studioFrame.current, c); };
+  const isImageFile = (f) => !!(f && f.b64 && (/^image\//.test(f.type || '') || /\.(png|jpe?g|webp|gif|svg|bmp|ico|avif)$/i.test(f.name || '')));
+  const openIcons = (fs = filesRef.current) => {
+    const img = (fs || []).find(isImageFile) || null;
+    setIconsFile(img);
+    setIconsOpen(true);
+    return img;
+  };
+  // Spoken or typed "make icons from this" opens the Favicon and app icon set tool directly (with the attached image, if any).
+  const toIcons = (text, fs = filesRef.current) => {
+    if (!parseIconCommand(text)) return false;
+    const img = openIcons(fs);
+    if (img) { setFiles([]); setNotice('Favicon and app icon set: ' + img.name); }
+    else if ((fs || []).length) setNotice('Attach a PNG, JPEG, WebP, or SVG image to make icons from.');
+    return true;
+  };
+  const toStudio = (text) => {
+    const c = studio && parseStudioCommand(text);
+    if (!c || c.cmd === 'makeIcons' || c.cmd === 'ocr') return false;
+    return sendToStudio(studioFrame.current, c);
+  };
   const isPhoto = (f) => !!(f && f.b64 && /^image\//.test(f.type || ''));
   // Spoken or typed "describe this photo" calls the chat.alt-text plugin directly when a photo is attached.
   const toChatPlugin = (text, fs = filesRef.current, {fromVoice = false} = {}) => {
@@ -492,9 +533,30 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
     setTurns((all) => [...all, {task: originalText || 'find what I asked about ' + q, files: [], t: {...newTurn(originalText || q), answer: formatHistorySummary(q, results), status: 'Done', historyResults: results}}]);
     return true;
   }, [chats, chatId]);
+  // Connectors: a ready one (GitHub, Linear, web search, maps) is run by the server and its answer replaces the placeholder; a
+  // coming-soon one (Slack, Drive, Notion) says it is not connected, instead of letting the model pretend it can.
+  const toConnector = (text) => {
+    const c = parseConnectorCommand(text);
+    if (!c) return false;
+    setValue('');
+    const cid = 'c' + Date.now() + Math.random().toString(36).slice(2, 6);
+    const show = (answer) => setTurns((all) => all.map((x) => (x.cid === cid ? {...x, t: {...x.t, answer}} : x)));
+    setTurns((all) => [...all, {cid, task: text, files: [], t: {...newTurn(text), answer: c.live ? connectorWorking(c) : connectorReply(c), status: 'Done'}}]);
+    if (c.live) runLiveConnector(c).then((r) => { show(r.text); if (r.needs === 'linear') setNotice('Add your Linear key in Settings, Connectors.'); }).catch(() => {});
+    return true;
+  };
   const toHistorySearch = (text) => {
     const c = parseHistorySearchCommand(text);
     return !!c && runHistorySearch(c.query, text);
+  };
+  // Plugin studio.ocr: when a photo or PDF is attached, "read the text" (typed or spoken) reads text from it directly.
+  const toOcr = (text, fs = filesRef.current) => {
+    if (!parseOcrCommand(text)) return false;
+    const targets = fs.filter((f) => isPhotoFile(f) || isPdfFile(f));
+    if (!targets.length) return false;
+    setValue(''); setFiles([]);
+    run(text, {files: fs, plugin: 'studio.ocr'}).catch(() => {});
+    return true;
   };
   // Plugin voice.read-aloud: "read it to me" (spoken or typed) reads the latest result aloud instead of sending a task.
   const readResult = useCallback(() => {
@@ -552,7 +614,10 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
         const vc = text && parseVoiceCommand(text);
         if (text && toHeic(text, filesRef.current)) { /* openHeic opens the converter dialog */ }
         else if (text && toSignPdf(text, filesRef.current)) { /* openSignPdf opens the Sign a PDF dialog */ }
+        else if (text && toIcons(text, filesRef.current)) { /* openIcons opens the icon set dialog */ }
+        else if (text && toOcr(text, filesRef.current)) { /* toOcr reads the attached file */ }
         else if (text && toStudio(text)) setNotice('Studio: ' + text);
+        else if (text && !filesRef.current.length && toConnector(text)) { /* connectorReply says it is not connected */ }
         else if (text && toHistorySearch(text)) { /* runHistorySearch sets notice */ }
         else if (text && toReadAloud(text)) { /* readResult sets notice */ }
         else if (text && toChatPlugin(text, filesRef.current, {fromVoice: true})) {}
@@ -570,8 +635,11 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
     if (!task && !files.length) return;
     if (toHeic(task, files)) { setValue(''); return; }
     if (toSignPdf(task, files)) { setValue(''); return; }
+    if (toIcons(task, files)) { setValue(''); return; }
     if (!files.length && toStudio(task)) { setValue(''); return; }
+    if (toOcr(task, files)) return;
     if (toChatPlugin(task, files)) return;
+    if (!files.length && toConnector(task)) return;
     if (!files.length && toHistorySearch(task)) { setValue(''); return; }
     if (!files.length && toReadAloud(task)) { setValue(''); return; }
     if (!files.length) {
@@ -764,7 +832,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
           ]} /></ChatComposerDrawer>
               : held ? <ChatComposerDrawer label="Shortcuts"><ShortcutHints /></ChatComposerDrawer> : undefined} value={value} onChange={setValue} onSubmit={submit} onStop={() => ctl.current && ctl.current.abort()} isStopShown={busy} isDisabled={false}
             placeholder={PLACEHOLDER[answer] || 'Ask or build…'} {...(BOOT.embed && hints.length ? {placeholder: hints[hintAt % hints.length]} : {})}
-            input={<ChatComposerInput triggers={SLASH} autoFocus={!touch} enterKeyHint={touch ? 'enter' : 'send'} onKeyDown={(e) => {
+            input={<ChatComposerInput handleRef={composerInput} triggers={SLASH} enterKeyHint={touch ? 'enter' : 'send'} onKeyDown={(e) => {
               if (touch && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); document.execCommand('insertLineBreak'); }
             }} />}
             headerActions={
@@ -778,7 +846,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
                   button={{label: 'More', variant: 'ghost', size: 'sm', isIconOnly: true, icon: <Icon icon={PlusIcon} size="sm" />}}
                   items={[
                     {label: 'Dictate', description: 'Speak your task, it turns into text', icon: MicrophoneIcon, endContent: kd(KEYS.dictate, <Demo kind="dictate" />), onClick: dictate},
-                    {label: 'Plugins', description: 'Edit photos and PDFs, and more: 50 plugins, 30 ready', icon: PhotoIcon, endContent: kd(KEYS.plugins), onClick: () => setPlugOpen(true)},
+                    {label: 'Plugins', description: 'Edit photos and PDFs, and more: 52 plugins, 35 ready', icon: PhotoIcon, endContent: kd(KEYS.plugins), onClick: () => setPlugOpen(true)},
                     {label: 'Voice talk', description: 'Talk out loud with the Flisk Oracle', icon: SpeakerWaveIcon, endContent: kd(KEYS.talk, <Demo kind="talk" />), onClick: () => setTalk(true)},
                     {label: 'Attach files', description: 'Up to 3 files, 5 MB in all', icon: PaperClipIcon, endContent: kd(KEYS.attach, <Demo kind="attach" />), onClick: () => fileIn.current && fileIn.current.click()},
                     {label: 'Choose computers', description: 'Which of your computers may run it', icon: ComputerDesktopIcon, endContent: kd(KEYS.computers, <Demo kind="computers" />), onClick: () => setPcOpen(true)},
@@ -801,13 +869,16 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
           {!turns.length && (
             <ChatMessage sender="assistant" avatar={<Brand name="wolf" size={32} />}>
               <ChatMessageBubble variant="ghost"><VStack gap={1}>
-                <Heading level={1} className="greet">{!BOOT.login ? 'Make real websites and apps from a sentence' : guestHome ? 'Describe a website or app. Get a live link.' : 'What shall we make today?'}</Heading>
-                <Markdown density="compact">{BOOT.login ? (guestHome ? 'Free, no sign-up. Pick an example or type your own.' : 'Ask a question, or describe a website or app.') : 'Flisk Chat makes them on a computer that is yours. You can look around first.'}</Markdown>
+                <Heading level={1} className="greet">{BOOT.embed ? 'Ask about what you see here' : !BOOT.login ? 'Make real websites and apps from a sentence' : guestHome ? 'Describe a website or app. Get a live link.' : 'What shall we make today?'}</Heading>
+                <Markdown density="compact">{BOOT.embed ? (hints.length ? 'Pick a question or type your own.' : 'Type a question.') : BOOT.login ? (guestHome ? 'Free, no sign-up. Pick an example or type your own.' : 'Ask a question, or describe a website or app.') : 'Flisk Chat makes them on a computer that is yours. You can look around first.'}</Markdown>
               </VStack></ChatMessageBubble>
               {!BOOT.login && <ChatMessageBubble variant="ghost"><VStack gap={1}><Button label="Start free with GitHub" variant="primary" className="next-cta" data-next-cta="" href={HERO_SIGNIN} /><Text type="supporting">No card. Free to start.</Text></VStack></ChatMessageBubble>}
-              <ChatMessageBubble variant="ghost"><HStack className="chips" gap={2} wrap="wrap">
-                {starters.map((c) => <Tip key={c.label || c.id} title={c.label} brand="flisk" text={'Tap to try: ' + (c.prompt || c.label)} more="Flisk does the work and shows you the result in this chat."><Button label={c.label} variant="secondary" size="sm" onClick={() => setValue(c.prompt || c.label)} /></Tip>)}
-              </HStack></ChatMessageBubble>
+              {/* An embed shows what the host page suggests, never the general starters (Website, Small app, Video...). */}
+              {(BOOT.embed ? hints.length > 0 : true) && <ChatMessageBubble variant="ghost"><HStack className="chips" gap={2} wrap="wrap">
+                {BOOT.embed
+                  ? hints.map((h) => <Button key={h} label={h} variant="secondary" size="sm" onClick={() => setValue(h)} />)
+                  : starters.map((c) => <Tip key={c.label || c.id} title={c.label} brand="flisk" text={'Tap to try: ' + (c.prompt || c.label)} more="Flisk does the work and shows you the result in this chat."><Button label={c.label} variant="secondary" size="sm" onClick={() => setValue(c.prompt || c.label)} /></Tip>)}
+              </HStack></ChatMessageBubble>}
             </ChatMessage>
           )}
           {turns.map((x, i) => (
@@ -830,9 +901,10 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
     </AppShell>
     </div>
       <SettingsDialog open={setOpen} onClose={closeSettings} section={setSec} onSection={setSetSec} scheme={scheme} setScheme={setScheme} explain={explain} onExplain={() => { setExplain((e) => !e); setCaption(''); }} onModel={() => setMdlOpen(true)} />
-      <PluginsDialog open={plugOpen} onClose={() => setPlugOpen(false)} onStudio={() => setStudio(true)} onAltText={(p) => { if (files.some(isPhoto)) toChatPlugin(p.voice[0], files); else { setValue(p.voice[0]); setNotice('Attach a photo first (+ -> Attach files), then send.'); fileIn.current && fileIn.current.click(); } }} onHistorySearch={() => { if (value.trim()) { const q = value.trim(); setValue(''); runHistorySearch(q); } else runHistorySearch(''); }} onReadAloud={readResult} onVoiceCommands={() => setTalk(true)} onSignPdf={() => openSignPdf(files)} onHeic={() => openHeic(files)} />
+      <PluginsDialog open={plugOpen} onClose={() => setPlugOpen(false)} onStudio={() => setStudio(true)} onAltText={(p) => { if (files.some(isPhoto)) toChatPlugin(p.voice[0], files); else { setValue(p.voice[0]); setNotice('Attach a photo first (+ -> Attach files), then send.'); fileIn.current && fileIn.current.click(); } }} onHistorySearch={() => { if (value.trim()) { const q = value.trim(); setValue(''); runHistorySearch(q); } else runHistorySearch(''); }} onReadAloud={readResult} onVoiceCommands={() => setTalk(true)} onSignPdf={() => openSignPdf(files)} onIcons={() => openIcons(files)} onHeic={() => openHeic(files)} onOcr={(p) => { if (!toOcr(p.voice[0], files)) { setValue(p.voice[0]); setNotice('Attach a photo or PDF first (+ -> Attach files), then send.'); fileIn.current && fileIn.current.click(); } }} />
       <SignPdfDialog open={signPdfOpen} onClose={() => { setSignPdfOpen(false); setSignPdfFile(null); }} initialFile={signPdfFile} />
       <HeicDialog open={heicOpen} onClose={() => { setHeicOpen(false); setHeicFiles([]); }} initialFiles={heicFiles} />
+      <FaviconsDialog open={iconsOpen} onClose={() => { setIconsOpen(false); setIconsFile(null); }} initialFile={iconsFile} />
       <ModelDialog open={mdlOpen} onClose={() => setMdlOpen(false)} models={BOOT.models || []} value={sel} onUse={setSel} />
       <Oracle open={talk} onClose={() => setTalk(false)} aiBlock={aiBlock}
         onBuild={(t) => { run(t).catch(() => {}); }}

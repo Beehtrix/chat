@@ -359,7 +359,7 @@
       "id": "studio.ocr",
       "title": "OCR: text from a photo or PDF",
       "group": "Studio next",
-      "status": "soon",
+      "status": "ready",
       "owner": "flisk",
       "voice": [
         "read the text"
@@ -379,7 +379,7 @@
       "id": "studio.icons",
       "title": "Favicon and app icon set",
       "group": "Studio next",
-      "status": "soon",
+      "status": "ready",
       "owner": "flisk",
       "voice": [
         "make icons from this"
@@ -479,7 +479,7 @@
       "id": "github",
       "title": "GitHub",
       "group": "Connectors",
-      "status": "soon",
+      "status": "ready",
       "owner": "third-party",
       "voice": [
         "open my pull requests"
@@ -503,6 +503,27 @@
       "owner": "third-party",
       "voice": [
         "save to notion"
+      ]
+    },
+    {
+      "id": "search",
+      "title": "Web search",
+      "group": "Connectors",
+      "status": "ready",
+      "owner": "flisk",
+      "voice": [
+        "search the web for cheap flights"
+      ]
+    },
+    {
+      "id": "maps",
+      "title": "Maps",
+      "group": "Connectors",
+      "status": "ready",
+      "owner": "flisk",
+      "voice": [
+        "directions from Ljubljana to Bled",
+        "find place pharmacy"
       ]
     }
   ]

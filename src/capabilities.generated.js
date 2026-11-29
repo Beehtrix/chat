@@ -91,5 +91,149 @@ export const CAPABILITIES = [
         "needsComputer": false
       }
     ]
+  },
+  {
+    "service": "fleet",
+    "origin": "https://fleet.flisk.si",
+    "auth": "fleet-key",
+    "capabilities": [
+      {
+        "id": "pod_create",
+        "title": "Start a computer",
+        "does": "Starts a pod on one of the user's own sandbox providers. The provider may bill while it runs.",
+        "access": "spend",
+        "http": "POST /v1/pods",
+        "input": {
+          "cpu": "vCPUs",
+          "ram": "GB of memory",
+          "provider": "optional: use only this provider"
+        },
+        "needsComputer": false
+      },
+      {
+        "id": "pod_run",
+        "title": "Run a command",
+        "does": "Runs one shell command in a pod.",
+        "access": "write",
+        "http": "POST /v1/pods/{id}/run",
+        "input": {
+          "id": "pod id",
+          "command": "shell command"
+        },
+        "needsComputer": false
+      },
+      {
+        "id": "pod_write_file",
+        "title": "Write a file",
+        "does": "Writes a file in a pod.",
+        "access": "write",
+        "http": "PUT /v1/pods/{id}/files",
+        "input": {
+          "id": "pod id",
+          "path": "file path",
+          "content": "file content"
+        },
+        "needsComputer": false
+      },
+      {
+        "id": "pod_read_file",
+        "title": "Read a file",
+        "does": "Reads a file from a pod.",
+        "access": "read",
+        "http": "GET /v1/pods/{id}/files",
+        "input": {
+          "id": "pod id",
+          "path": "file path"
+        },
+        "needsComputer": false
+      },
+      {
+        "id": "pod_list",
+        "title": "List computers",
+        "does": "Lists the user's pods.",
+        "access": "read",
+        "http": "GET /v1/pods",
+        "input": {
+          "status": "optional filter"
+        },
+        "needsComputer": false
+      },
+      {
+        "id": "pod_stop",
+        "title": "Stop a computer",
+        "does": "Stops a pod.",
+        "access": "write",
+        "http": "DELETE /v1/pods/{id}",
+        "input": {
+          "id": "pod id"
+        },
+        "needsComputer": false
+      }
+    ]
+  },
+  {
+    "service": "maps",
+    "origin": "https://maps.flisk.si",
+    "auth": "none",
+    "mcp": "https://maps.flisk.si/mcp",
+    "capabilities": [
+      {
+        "id": "day_out",
+        "title": "Day out ideas",
+        "does": "Suggests places for a day out near a place, for a group on a date: playgrounds, indoor play, pools, zoos, museums, theme parks, ice rinks, national parks, sights. Uses the forecast, puts indoor places first in rain, leaves out what is too old for the youngest child or closed that day, and says why.",
+        "access": "read",
+        "http": "GET /api/dayout?near={near}&date={date}&adults={adults}&kids={kids}&km={km}&want={want}",
+        "endpoint": "https://maps.flisk.si/api/dayout?near={near}&date={date}&adults={adults}&kids={kids}&km={km}&want={want}",
+        "mcpTool": "plan_day_out",
+        "input": {
+          "near": "a place name or \"lat,lon\"",
+          "date": "YYYY-MM-DD, default today",
+          "adults": "how many adults, default 2",
+          "kids": "the children's ages, comma separated, e.g. 3,7",
+          "km": "5, 10, 25, 50 or 100, default 25",
+          "want": "any of rides, swimming, animals, museum, skating, christmas, fairytales, playground, bowling, active, sights; empty for all"
+        },
+        "output": {
+          "weather": "{ weather: sun|cloud|rain|unknown, rain, tmax }",
+          "places": "list of { name, kind, km, setting, min_age, facts, town, hours, web, map_url }",
+          "left_out": "list of { name, why }"
+        },
+        "asks": [
+          "day out",
+          "where to go with the kids",
+          "trip ideas this weekend",
+          "what to do with children when it rains",
+          "family outing near me",
+          "indoor play near me",
+          "swimming pool for kids"
+        ],
+        "needsComputer": false
+      },
+      {
+        "id": "directions",
+        "title": "Directions",
+        "does": "A route by car, bike or on foot between two points: distance, duration and turn-by-turn steps. Points are lon,lat here; the MCP tool get_directions also takes place names.",
+        "access": "read",
+        "http": "GET /api/route?profile={profile}&from={lon,lat}&to={lon,lat}",
+        "mcpTool": "get_directions",
+        "input": {
+          "profile": "car, bike or foot",
+          "from": "lon,lat",
+          "to": "lon,lat"
+        }
+      },
+      {
+        "id": "weather_day",
+        "title": "Weather for a day",
+        "does": "The forecast for one day at a point in three words: sun, cloud or rain, with the chance of rain and the high.",
+        "access": "read",
+        "http": "GET /api/weather?lat={lat}&lon={lon}&date={date}",
+        "input": {
+          "lat": "latitude",
+          "lon": "longitude",
+          "date": "YYYY-MM-DD"
+        }
+      }
+    ]
   }
 ];

@@ -1,10 +1,12 @@
 import { OG_PNG } from './og.js';
+import { fence } from './safety.js';
 import { TOUCH_ICON_PNG } from './touch-icon.js';
 import { cleanMemo, memoMessages } from './memo.js';
 import { detectLang, resolveLang } from './lang.js';
 import { verifyLoginToken } from './login-token.js';
 import { githubAuthorizeUrl, githubLogin } from './auth.js';
 import { forgetGithubToken, loadGithubToken, saveGithubToken } from './github.js';
+import { forgetLinearKey, loadLinearKey, runConnector, saveLinearKey } from './connectors.js';
 import { THREE_SRC, TEXTURES } from './earth.js';
 import { fleetClient } from './fleet.js';
 import { BYO_STEPS, GITHUB_STEPS, cleanFiles, MAX_STEPS, MAX_TASK, runTask } from './loop.js';
@@ -12,7 +14,7 @@ import { runWithAltText } from './alt-text.js';
 import { decide, gradeReply, imageIntent, modelFrom, modelLabel, resolveModel } from './model.js';
 import { lookup } from './lookup.js';
 import { cleanMode, formatResults, searchWeb } from './search.js';
-import { altTextForFiles, seeImages } from './see.js';
+import { altTextForFiles, ocrForFiles, seeImages } from './see.js';
 import { answer as answerApi, BUILD_SYSTEM, GAME_SYSTEM, extractHtml } from './answer.js';
 import { KIT_CSS, withKit } from './kit.js';
 import { previewHost } from './share.js';
@@ -499,7 +501,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
       image: (prompt) => sitePhoto(env, 'x-bot', prompt, { fetchImpl }),
       see: (urls, q) => seeImages(env, urls, q, fetchImpl),
       build: async (q, game) => {
-        const r = await modelFrom(env, fetchImpl, resolveModel({ ai: 'wolf' }), freeModelOpts(env, 'x-bot', false))([{ role: 'system', content: game ? GAME_SYSTEM : BUILD_SYSTEM }, { role: 'user', content: q }]);
+        const r = await modelFrom(env, fetchImpl, resolveModel({ ai: 'wolf' }), freeModelOpts(env, 'x-bot', false))([{ role: 'system', content: game ? GAME_SYSTEM : BUILD_SYSTEM }, { role: 'user', content: fence(q, 'task') }]);
         const html = r.error ? '' : extractHtml(r.text);
         if (!html) return { error: r.error || 'the model sent no page' };
         const made = await publishSite(env, 'x-bot', html, origin);
@@ -584,7 +586,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     // A link from another site must not sign the visitor out.
     if (request.headers.get('sec-fetch-site') === 'cross-site') return redirect('/');
     const was = await readSession(env, request);
-    if (was && !isAnon(was.login)) await Promise.resolve(forgetGithubToken(env, was.login)).catch(() => {});
+    if (was && !isAnon(was.login)) { await Promise.resolve(forgetGithubToken(env, was.login)).catch(() => {}); await forgetLinearKey(env, was.login); }
     return redirect('/', { 'set-cookie': clearSession() });
   }
 
@@ -621,7 +623,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     const page = (opts) => {
       const inf = inferenceOrigin(env);
       const csp = withFrame(cspWithPod(pod, origin), inf);
-      if (isApp) return html(chatPage({ ...opts, models, theme: embed ? 'system' : theme, here, pod, inf, names, embed, lang: path === '/ja' ? 'ja' : 'en' }), 200, { 'content-security-policy': embed ? embedCsp(appCsp(csp)) : appCsp(csp) });
+      if (isApp) return html(chatPage({ ...opts, models, theme: embed ? 'system' : theme, here, pod, inf, names, embed, lang: path === '/ja' ? 'ja' : 'en', geo, acceptLanguage: request.headers.get('accept-language') || '' }), 200, { 'content-security-policy': embed ? embedCsp(appCsp(csp)) : appCsp(csp) });
       let body = appPage({ ...opts, models, theme, here, pod, inf, names });
       if (geo === 'UA') body = body.replace('<head>', `<head><script>window.__GEO="UA"</script>`);
       return html(body, 200, { 'content-security-policy': csp });
@@ -644,8 +646,8 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     const usageToday = async (named) => {
       const login = session?.login || 'anon-none';
       const id = await who(login);
-      const [tasks, talk, pics] = await Promise.all([usageOf(env, 'chat', { anon: !named, id }), usageOf(env, 'talk', { anon: !named, id }), session ? photosUsed(env, session.login) : 0]);
-      return [{ key: 'tasks', ...tasks }, { key: 'pictures', used: pics, limit: PHOTOS_PER_LOGIN }, { key: 'talk', ...talk }];
+      const [tasks, computers, talk, pics] = await Promise.all([usageOf(env, 'chat', { anon: !named, id }), usageOf(env, 'computer', { anon: !named, id }), usageOf(env, 'talk', { anon: !named, id }), session ? photosUsed(env, session.login) : 0]);
+      return [{ key: 'tasks', ...tasks }, { key: 'computer', ...computers }, { key: 'pictures', used: pics, limit: PHOTOS_PER_LOGIN }, { key: 'talk', ...talk }];
     };
   if (request.method === 'GET' && path === '/settings/data') {
 
@@ -655,6 +657,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
     return json(200, {
       login: named ? session.login : '', named: !!named, stored: !!env.KEY_SECRET, limit: REVIEWS_PER_DAY,
       saved: named ? await loadSettings(env, session.login).catch(() => null) : null,
+      linear: named ? !!(await loadLinearKey(env, session.login).catch(() => null)) : false,
       usage: await usageToday(!!named), history: { pictures: session ? await photoHistory(env, session.login) : [] },
     });
   }
@@ -730,6 +733,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
       const admitted = await admitTask(login, chosen);
       if (admitted.refuse) return { refuse: { status: 429, ...admitted.refuse } };
       const { m, refund } = admitted;
+      overQuota(env, 'computer', { anon, id: await who(login) }).catch(() => {}); // counted for Usage today, never refused
       return { model: m.ask, settle: () => refund(), maxSteps: chosen.free ? MAX_STEPS : BYO_STEPS, vision: !chosen.free && body.ai?.vision !== false, modelName: modelLabel(chosen) };
     };
     const job = runOverSocket(server, { lookupFacts: (q) => lookup(q), gate, origin, fetchImpl, publish: (content, o) => publishSite(env, login, content, origin, o?.limit), photo: (p) => sitePhoto(env, login, p), saveImage: (pic, p) => saveImage(env, login, pic, p, origin), saveVideo: async () => ({ error: 'a video needs a cloud computer' }) });
@@ -750,6 +754,24 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
       if (chosen.error || chosen.free) return json(400, { error: chosen.error || 'pick an AI with your own key' });
       const r = await saveSettings(env, login, { ai: chosen.ai, model: chosen.model, key: chosen.key });
       return r.error ? json(503, { error: r.error }) : json(200, { ok: true });
+    }
+
+    // Connectors: GitHub, Linear, web search and maps, answered without the model (src/connectors.js). Guests can search and
+    // use maps; GitHub and Linear need a GitHub sign-in. The answer is markdown for the chat.
+    if (path === '/api/connector') {
+      const body = await readJson(request);
+      if (!body || typeof body !== 'object' || typeof body.id !== 'string') return json(400, { error: 'say which connector' });
+      return json(200, await runConnector(body, { env, login, anon, origin, fetchImpl }));
+    }
+
+    // Linear needs the visitor's own API key. It is checked with Linear, sealed with KEY_SECRET and never shown again.
+    if (path === '/api/connector-key') {
+      if (anon) return json(403, { error: 'sign in with GitHub first' });
+      const body = (await readJson(request)) || {};
+      if (body.id !== 'linear') return json(400, { error: 'only Linear needs a key' });
+      if (body.delete) { await forgetLinearKey(env, login); return json(200, { ok: true }); }
+      const r = await saveLinearKey(env, login, body.key, fetchImpl);
+      return r.error ? json(400, { error: r.error }) : json(200, { ok: true, name: r.name });
     }
 
     if (path === '/api/connect') {
@@ -798,7 +820,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
         if (!heard) return json(200, { heard: '', lang, text: '' });
       }
       const history = Array.isArray(body?.history) ? body.history.slice(-12) : [];
-      if (heard) history.push({ role: 'user', content: heard });
+      if (heard) history.push({ role: 'user', content: fence(heard, 'task') });
       // A typed turn has no Whisper hint, so the words of the last message settle the language, not a stale one from the page.
       else { const last = history[history.length - 1]; if (last?.role === 'user') lang = resolveLang({ text: String(last.content || ''), sticky: lang, ui: body?.ui }); }
       const messages = talkMessages(history, lang, body?.memo);
@@ -891,7 +913,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
       // Without a computer the steps are held until we know the task needs none; plain answers are then sent all at once.
       // Status-only events (they set the label and add no step) go out at once even with no computer, so the visitor sees "Thinking"
       // while the model works. Steps stay held: they are dropped if the task turns out to need a computer.
-      const emit = (e) => { if (!noPod || EARLY_EVENTS.has(e.type)) return send(e); if (needPod) return; if (e.type === 'pod_starting') { needPod = true; buffered = []; return; } buffered.push(e); };
+      const emit = (e) => { if (!noPod && e.type === 'pod_starting') who(login).then((id) => overQuota(env, 'computer', { anon, id })).catch(() => {}); if (!noPod || EARLY_EVENTS.has(e.type)) return send(e); if (needPod) return; if (e.type === 'pod_starting') { needPod = true; buffered = []; return; } buffered.push(e); };
       const computer = noPod ? { ...fleet, start: async () => ({ error: ['needs', 'a computer'].join(' ') }) } : fleet;
       const github = anon ? null : { login, ...((await loadGithubToken(env, login).catch(() => null)) || {}) };
       const heuristicLang = resolveLang({ text: task, sticky: String(body?.lang || '').slice(0, 8), ui: body?.ui });
@@ -899,7 +921,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
       const decision = await (decide(env)?.(task, { needLang: !detectLang(task) }) ?? null);
       const turnLang = decision?.lang && !detectLang(task) ? decision.lang : heuristicLang;
       if (decision?.lang && heuristicLang && decision.lang !== heuristicLang) await sendTrace(env, { route: '/api/run', kind: 'unexpected', why: `Jev says ${decision.lang}, word lists say ${heuristicLang}`, lang: turnLang }, fetchImpl);
-      const job = runWithAltText(runTask, { mode: cleanMode(body.mode), search: (q) => searchWeb(q, { fetch: fetchImpl }), grade: gradeReply(env), stream: true, decision, classify: imageIntent(env), lookupFacts: (q) => lookup(q), task, history: body.history, lang: turnLang, kind: String(body?.cat || '').slice(0, 12), memo: body?.memo, github, origin, model: m.ask, maxSteps: chosen.free ? MAX_STEPS : (github?.token ? GITHUB_STEPS : BYO_STEPS), computer, track: podTracker(env, login, fleet), fetchImpl, citable: env.CITABLE ? (u, init) => env.CITABLE.fetch(u, init) : null, order, files: cleanFiles(body.files), vision: !chosen.free && body.ai?.vision !== false, modelName: modelLabel(chosen), publish: (content, o) => publishSite(env, login, content, origin, o?.limit), photo: (p) => sitePhoto(env, login, p), saveImage: (pic, p) => saveImage(env, login, pic, p, origin), saveVideo: (parts, title) => saveVideo(env, login, parts, title, origin), altText: (fs) => altTextForFiles(env, fs), plugin: typeof body?.plugin === 'string' ? body.plugin.slice(0, 40) : '', emit })
+      const job = runWithAltText(runTask, { mode: cleanMode(body.mode), search: (q) => searchWeb(q, { fetch: fetchImpl }), grade: gradeReply(env), stream: true, decision, classify: imageIntent(env), lookupFacts: (q) => lookup(q), task, history: body.history, lang: turnLang, kind: String(body?.cat || '').slice(0, 12), memo: body?.memo, github, origin, model: m.ask, maxSteps: chosen.free ? MAX_STEPS : (github?.token ? GITHUB_STEPS : BYO_STEPS), computer, track: podTracker(env, login, fleet), fetchImpl, citable: env.CITABLE ? (u, init) => env.CITABLE.fetch(u, init) : null, maps: env.MAPS ? (u, init) => env.MAPS.fetch(u, init) : null, order, files: cleanFiles(body.files), vision: !chosen.free && body.ai?.vision !== false, modelName: modelLabel(chosen), publish: (content, o) => publishSite(env, login, content, origin, o?.limit), photo: (p) => sitePhoto(env, login, p), saveImage: (pic, p) => saveImage(env, login, pic, p, origin), saveVideo: (parts, title) => saveVideo(env, login, parts, title, origin), altText: (fs) => altTextForFiles(env, fs), ocrText: (fs) => ocrForFiles(env, fs), plugin: typeof body?.plugin === 'string' ? body.plugin.slice(0, 40) : '', emit })
         .then(async (r) => {
           if (needPod) return;
           for (const e of buffered) send(e);
