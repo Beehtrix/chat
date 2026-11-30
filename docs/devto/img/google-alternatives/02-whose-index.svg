@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 480" font-family="Comic Sans MS, Marker Felt, Chalkboard SE, sans-serif">
+<rect width="1000" height="480" rx="24" fill="#f3f7ff"/>
+<text x="500" y="46" font-size="30" font-weight="700" text-anchor="middle" fill="#222">Whose results are you actually reading?</text>
+<g font-size="20" font-weight="700" text-anchor="middle" fill="#222" stroke-linejoin="round">
+<g><rect x="30" y="80" width="210" height="330" rx="20" fill="#ffe5d0" stroke="#222" stroke-width="4"/><text x="135" y="115" font-size="22">Own index</text>
+<rect x="55" y="140" width="160" height="50" rx="25" fill="#fff" stroke="#222" stroke-width="3"/><text x="135" y="172">Google</text>
+<rect x="55" y="210" width="160" height="50" rx="25" fill="#fff" stroke="#222" stroke-width="3"/><text x="135" y="242">Brave</text>
+<rect x="55" y="280" width="160" height="50" rx="25" fill="#fff" stroke="#222" stroke-width="3"/><text x="135" y="312">Mojeek</text>
+<rect x="55" y="350" width="160" height="50" rx="25" fill="#fff" stroke="#222" stroke-width="3"/><text x="135" y="382">Bing</text></g>
+<g><rect x="265" y="80" width="210" height="330" rx="20" fill="#d9f2ff" stroke="#222" stroke-width="4"/><text x="370" y="115" font-size="22">Leans on Bing</text>
+<rect x="290" y="140" width="160" height="50" rx="25" fill="#fff" stroke="#222" stroke-width="3"/><text x="370" y="172">DuckDuckGo</text>
+<rect x="290" y="210" width="160" height="50" rx="25" fill="#fff" stroke="#222" stroke-width="3"/><text x="370" y="242">Ecosia</text>
+<text x="370" y="305" font-size="16" font-weight="400" fill="#555">partner results,</text><text x="370" y="328" font-size="16" font-weight="400" fill="#555">per each project</text></g>
+<g><rect x="500" y="80" width="210" height="330" rx="20" fill="#ffd9f1" stroke="#222" stroke-width="4"/><text x="605" y="115" font-size="22">Google, masked</text>
+<rect x="525" y="140" width="160" height="50" rx="25" fill="#fff" stroke="#222" stroke-width="3"/><text x="605" y="172">Startpage</text>
+<text x="605" y="235" font-size="16" font-weight="400" fill="#555">Google results,</text><text x="605" y="258" font-size="16" font-weight="400" fill="#555">your identity</text><text x="605" y="281" font-size="16" font-weight="400" fill="#555">not sent</text></g>
+<g><rect x="735" y="80" width="235" height="330" rx="20" fill="#d3f9e4" stroke="#222" stroke-width="4"/><text x="852" y="115" font-size="22">Many sources, one box</text>
+<rect x="760" y="140" width="185" height="50" rx="25" fill="#06d6a0" stroke="#222" stroke-width="3"/><text x="852" y="172">flisk search</text>
+<text x="852" y="225" font-size="16" font-weight="400" fill="#555">Wikipedia, HN, GitHub,</text><text x="852" y="248" font-size="16" font-weight="400" fill="#555">Stack Overflow, arXiv,</text><text x="852" y="271" font-size="16" font-weight="400" fill="#555">OpenStreetMap places</text><text x="852" y="310" font-size="16" font-weight="400" fill="#555">no index of its own</text></g>
+</g>
+<text x="500" y="450" font-size="17" text-anchor="middle" fill="#666">Bing sits in two columns on purpose: it has its index, and other engines lean on it.</text>
+</svg>

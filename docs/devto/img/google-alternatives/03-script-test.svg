@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 520" font-family="Comic Sans MS, Marker Felt, Chalkboard SE, sans-serif">
+<rect width="1000" height="520" rx="24" fill="#fffdf2"/>
+<text x="500" y="44" font-size="28" font-weight="700" text-anchor="middle" fill="#222">What a plain script gets (curl, no JavaScript, no key)</text>
+<g font-size="20" fill="#222">
+<g transform="translate(0,0)">
+<text x="60" y="108" font-weight="700">flisk search</text><rect x="260" y="80" width="520" height="40" rx="20" fill="#06d6a0" stroke="#222" stroke-width="3"/><text x="280" y="107" font-size="18">200 x9, real results, 0 cookies</text>
+<text x="60" y="168" font-weight="700">Bing</text><rect x="260" y="140" width="520" height="40" rx="20" fill="#06d6a0" stroke="#222" stroke-width="3"/><text x="280" y="167" font-size="18">200 x9, real results, up to 10 cookies</text>
+<text x="60" y="228" font-weight="700">Google</text><rect x="260" y="200" width="300" height="40" rx="20" fill="#ffd166" stroke="#222" stroke-width="3"/><text x="280" y="227" font-size="18">200 x9, but needs JavaScript</text>
+<text x="60" y="288" font-weight="700">DuckDuckGo</text><rect x="260" y="260" width="300" height="40" rx="20" fill="#ffadad" stroke="#222" stroke-width="3"/><text x="280" y="287" font-size="18">202 x8 bot challenge</text>
+<text x="60" y="348" font-weight="700">Brave</text><rect x="260" y="320" width="300" height="40" rx="20" fill="#ffadad" stroke="#222" stroke-width="3"/><text x="280" y="347" font-size="18">429 x2, JS challenge</text>
+<text x="60" y="408" font-weight="700">Startpage / Mojeek</text><rect x="260" y="380" width="300" height="40" rx="20" fill="#ffadad" stroke="#222" stroke-width="3"/><text x="280" y="407" font-size="18">challenge or captcha page</text>
+<text x="60" y="468" font-weight="700">Ecosia</text><rect x="260" y="440" width="300" height="40" rx="20" fill="#ffadad" stroke="#222" stroke-width="3"/><text x="280" y="467" font-size="18">403 x9</text>
+</g></g>
+<g font-size="17" fill="#555"><rect x="810" y="80" width="170" height="40" rx="10" fill="#d3f9e4" stroke="#222" stroke-width="2"/><text x="895" y="106" text-anchor="middle">works</text>
+<rect x="810" y="140" width="170" height="40" rx="10" fill="#d3f9e4" stroke="#222" stroke-width="2"/><text x="895" y="166" text-anchor="middle">works</text>
+<text x="800" y="500" text-anchor="end" font-size="15">one laptop, 3 queries x 3 runs, 2026-11-30</text></g>
+</svg>

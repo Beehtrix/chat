@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 460" font-family="Comic Sans MS, Marker Felt, Chalkboard SE, sans-serif">
+<rect width="1000" height="460" rx="24" fill="#eefbf3"/>
+<text x="500" y="44" font-size="28" font-weight="700" text-anchor="middle" fill="#222">The privacy ladder: what each step actually changes</text>
+<g stroke="#222" stroke-width="4" font-size="20" font-weight="700" fill="#222">
+<rect x="40" y="320" width="210" height="90" rx="16" fill="#ffd9d9"/><text x="145" y="358" text-anchor="middle" stroke="none">1. Logged-in</text><text x="145" y="384" text-anchor="middle" stroke="none" font-size="15" font-weight="400">Google + account</text>
+<rect x="270" y="250" width="210" height="160" rx="16" fill="#ffe9c7"/><text x="375" y="288" text-anchor="middle" stroke="none">2. Logged out</text><text x="375" y="314" text-anchor="middle" stroke="none" font-size="15" font-weight="400">same engine, no profile</text>
+<rect x="500" y="180" width="210" height="230" rx="16" fill="#e4f1ff"/><text x="605" y="218" text-anchor="middle" stroke="none">3. Masked proxy</text><text x="605" y="244" text-anchor="middle" stroke="none" font-size="15" font-weight="400">Startpage</text>
+<rect x="730" y="110" width="230" height="300" rx="16" fill="#c9f7dc"/><text x="845" y="148" text-anchor="middle" stroke="none">4. Other index</text><text x="845" y="174" text-anchor="middle" stroke="none" font-size="15" font-weight="400">Brave, Mojeek, DuckDuckGo,</text><text x="845" y="196" text-anchor="middle" stroke="none" font-size="15" font-weight="400">flisk (0 cookies)</text>
+</g>
+<path d="M60 300 Q500 40 940 96" stroke="#e5383b" stroke-width="5" fill="none" stroke-dasharray="3 12" stroke-linecap="round"/>
+<text x="500" y="440" font-size="16" text-anchor="middle" fill="#666">Higher step = less tied to you. Even step 4 still loads some third-party resources.</text>
+</svg>

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 440" font-family="Comic Sans MS, Marker Felt, Chalkboard SE, sans-serif">
+<rect width="1000" height="440" rx="24" fill="#fffbe6"/>
+<text x="500" y="44" font-size="28" font-weight="700" text-anchor="middle" fill="#222">"Unusual traffic" checklist</text>
+<g font-size="21" fill="#222" stroke="#222" stroke-width="3">
+<g fill="#fff"><rect x="120" y="80" width="760" height="52" rx="14"/><rect x="120" y="148" width="760" height="52" rx="14"/><rect x="120" y="216" width="760" height="52" rx="14"/><rect x="120" y="284" width="760" height="52" rx="14"/><rect x="120" y="352" width="760" height="52" rx="14"/></g>
+<g fill="#06d6a0"><circle cx="160" cy="106" r="14"/><circle cx="160" cy="174" r="14"/><circle cx="160" cy="242" r="14"/><circle cx="160" cy="310" r="14"/><circle cx="160" cy="378" r="14"/></g>
+<g stroke="none"><text x="195" y="114">Are you on a VPN or shared network? Turn it off and retry</text><text x="195" y="182">Is a script or browser extension sending queries?</text><text x="195" y="250">Do you search with an odd operator pattern, fast, in a loop?</text><text x="195" y="318">Wait, then try again from a normal browser tab</text><text x="195" y="386">Still stuck? Switch engine today, fix later</text></g></g>
+</svg>

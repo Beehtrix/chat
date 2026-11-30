@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 440" font-family="Comic Sans MS, Marker Felt, Chalkboard SE, sans-serif">
+<rect width="1000" height="440" rx="24" fill="#f6f0ff"/>
+<text x="500" y="42" font-size="28" font-weight="700" text-anchor="middle" fill="#222">Which one should you open first?</text>
+<g font-size="19" font-weight="700" text-anchor="middle" fill="#222" stroke="#222" stroke-width="3">
+<rect x="380" y="70" width="240" height="56" rx="28" fill="#ffd166"/><text x="500" y="105" stroke="none">Google says no</text>
+<path d="M440 126 L190 190 M500 126 L500 190 M560 126 L810 190" fill="none" stroke-linecap="round"/>
+<rect x="60" y="190" width="260" height="70" rx="20" fill="#ffe5d0"/><text x="190" y="221" stroke="none">I want privacy</text><text x="190" y="246" stroke="none" font-size="15" font-weight="400">Brave, DuckDuckGo, Mojeek</text>
+<rect x="370" y="190" width="260" height="70" rx="20" fill="#d9f2ff"/><text x="500" y="221" stroke="none">I want Google quality</text><text x="500" y="246" stroke="none" font-size="15" font-weight="400">Startpage, Bing</text>
+<rect x="680" y="190" width="260" height="70" rx="20" fill="#d3f9e4"/><text x="810" y="221" stroke="none">A script or agent asks</text><text x="810" y="246" stroke="none" font-size="15" font-weight="400">flisk search API / MCP</text>
+<path d="M810 260 L810 320" fill="none" stroke-linecap="round"/>
+<rect x="640" y="320" width="340" height="70" rx="35" fill="#06d6a0"/><text x="810" y="352" stroke="none">GET /api/search?q=...</text><text x="810" y="376" stroke="none" font-size="15" font-weight="400">JSON back, no key</text>
+</g>
+<text x="190" y="330" font-size="17" text-anchor="middle" fill="#555">trade-off: smaller index</text>
+<text x="500" y="330" font-size="17" text-anchor="middle" fill="#555">trade-off: Bing sets cookies, Google-based</text>
+</svg>

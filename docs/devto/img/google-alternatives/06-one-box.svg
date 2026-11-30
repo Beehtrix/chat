@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 420" font-family="Comic Sans MS, Marker Felt, Chalkboard SE, sans-serif">
+<rect width="1000" height="420" rx="24" fill="#fff4f0"/>
+<text x="500" y="42" font-size="28" font-weight="700" text-anchor="middle" fill="#222">One query, many sources</text>
+<g stroke="#222" stroke-width="4" font-size="19" font-weight="700" text-anchor="middle" fill="#222">
+<rect x="60" y="150" width="200" height="90" rx="45" fill="#ffd166"/><text x="160" y="205" stroke="none">your question</text>
+<path d="M260 195 L380 195" fill="none" stroke-linecap="round"/><path d="M366 182 L382 195 L366 208" fill="none" stroke-linecap="round"/>
+<rect x="385" y="120" width="190" height="150" rx="20" fill="#06d6a0"/><text x="480" y="188" stroke="none">flisk search</text><text x="480" y="214" stroke="none" font-size="15" font-weight="400">fan-out + ranking</text>
+<g fill="#fff"><rect x="680" y="70" width="150" height="40" rx="20"/><rect x="850" y="70" width="120" height="40" rx="20"/><rect x="680" y="130" width="150" height="40" rx="20"/><rect x="850" y="130" width="120" height="40" rx="20"/><rect x="680" y="190" width="150" height="40" rx="20"/><rect x="850" y="190" width="120" height="40" rx="20"/><rect x="680" y="250" width="290" height="40" rx="20" fill="#d9f2ff"/></g>
+<g stroke="none" font-size="16"><text x="755" y="96">Wikipedia</text><text x="910" y="96">HN</text><text x="755" y="156">GitHub</text><text x="910" y="156">arXiv</text><text x="755" y="216">Stack Overflow</text><text x="910" y="216">web</text><text x="825" y="276">OpenStreetMap places</text></g>
+<path d="M575 195 L670 90 M575 195 L670 150 M575 195 L670 210 M575 195 L670 270" fill="none" stroke-linecap="round"/>
+</g>
+<text x="500" y="350" font-size="20" text-anchor="middle" fill="#444">results page: web list + map places + AI overview with numbered citations</text>
+</svg>
