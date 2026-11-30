@@ -124,3 +124,13 @@ allow list must change together; the sync script and tests pin only the first tw
 - **Collections.** Thor has real collections (Admin side); whether the Storefront API lists them is unchecked, so categories still stand in.
 - **Is a preview enough** for the owner to see a real shop? A product decision.
 - **Name.** The connector is `commerce`, with Thor behind it; renaming it would touch both repos.
+
+## Gaps: what a live check needs (agents cannot do it)
+
+Everything above is tested against an injected fetch. Nobody has yet seen a real Thor store through this shop. A live check needs:
+
+- A real **public** Thor Storefront project (no token). Thor's `npx create-thor-store` has browser steps that only a human can do.
+- From that project: its slug, store id, price channel id, country and currency, to type into the "Connect a store" dialog.
+- Then check by eye: products and Thor's own prices on the home and product pages, a cart, and a Checkout link on `thorcommerce.io`.
+
+Not asked of anyone: tokens or OAuth apps. A protected project stays a preview until sign-in and grants exist in flisk-sh/login.
