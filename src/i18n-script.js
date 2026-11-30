@@ -17,9 +17,12 @@ export function wantsAsian(geo, acceptLanguage) {
 }
 
 export const langScript = (code, dict, patterns, forced, helpers = {}) => {
+  const escapeForInlineScript = (str) =>
+    str.replace(/[<>\/\u2028\u2029]/g, (ch) => ({ '<': '\\u003c', '>': '\\u003e', '/': '\\u002f', '\u2028': '\\u2028', '\u2029': '\\u2029' }[ch]));
+  const safeJson = (value) => escapeForInlineScript(JSON.stringify(value));
   const helperJs = Object.entries(helpers).map(([k, f]) => `,${k}=${f.toString()}`).join('');
   const pats = patterns.map(([re, fn]) => `[${re.toString()},${fn.toString()}]`).join(',');
-  return `(function(){var D=${JSON.stringify(dict).replace(/</g, '\\u003c')},P=[${pats}]${helperJs},L=${JSON.stringify(code)},F=${forced ? 'true' : 'false'};
+  return `(function(){var D=${safeJson(dict)},P=[${pats}]${helperJs},L=${safeJson(code)},F=${forced ? 'true' : 'false'};
 var ls='';try{ls=localStorage.getItem('chat_lang')||'';}catch(e){}
 var on=F||ls!=='en';
 window.__LANG=on?L:'en';
@@ -42,7 +45,7 @@ function fix(root){if(!on||busy)return;busy=true;try{
 function start(){document.documentElement.lang=on?L:'en';
   if(on){fix(document.body);new MutationObserver(function(ms){ms.forEach(function(m){if(m.type==='characterData')fix(m.target);else if(m.type==='attributes')fix(m.target);else m.addedNodes.forEach(fix);});})
     .observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:ATTRS});}
-  var a=document.createElement('a');a.id='langsw';a.href=F?'/':'#';a.lang=on?'en':L;a.textContent=on?'English':${JSON.stringify(({ ja: '日本語', zh: '中文', hi: 'हिन्दी' })[code])};
+  var a=document.createElement('a');a.id='langsw';a.href=F?'/':'#';a.lang=on?'en':L;a.textContent=on?'English':${safeJson(({ ja: '日本語', zh: '中文', hi: 'हिन्दी' })[code])};
   a.style.cssText='position:fixed;right:10px;bottom:6px;z-index:5;font:12px/1 system-ui,sans-serif;color:inherit;opacity:.7;text-decoration:underline';
   a.onclick=function(e){try{localStorage.setItem('chat_lang',on?'en':L);}catch(x){}if(!F){e.preventDefault();location.reload();}};document.body.appendChild(a);}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();})();`;
