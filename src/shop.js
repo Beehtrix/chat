@@ -244,7 +244,7 @@ ${cols.length ? `<h2 class="sh2">Collections</h2><div class="cols">${cols.map((c
       const picker = vs.length > 1 ? `<select id="variant" aria-label="Option">${vs.map((v) => `<option value="${esc(v.id)}"${v.available === false ? ' disabled' : ''}>${esc(clip(v.name, 80))}${v.priceText ? ` · ${esc(clip(v.priceText, 40))}` : ''}</option>`).join('')}</select>` : '';
       const price = first?.priceText || p.priceText;
       body = `${crumbs(esc(clip(p.name, 120)))}${banner}${err}<div class="pg"><div class="pimg">${imgOrArt(p.image, p.imageAlt || p.name)}</div><div><h1>${esc(clip(p.name, 160))}</h1>${live && price ? `<p class="price">${esc(clip(price, 40))}</p>` : ''}${p.description ? `<p class="dim">${esc(clip(p.description, 1200))}</p>` : ''}
-<div class="row">${picker}<input id="qty" type="number" min="1" max="10000" value="1" aria-label="Quantity"${live ? '' : ' disabled'}><button class="btn" type="button" data-add data-variant="${esc(first?.id || '')}"${live && first ? '' : ' disabled'}>Add to cart</button></div>
+<div class="row">${picker}<input id="qty" type="number" min="1" max="10000" value="1" aria-label="Quantity"${live ? '' : ' disabled'}><button class="btn" type="button" data-add data-variant="${esc(first?.id || '')}"${live && vs.some((v) => v.available !== false) ? '' : ' disabled'}>Add to cart</button></div>
 <p class="dim" id="shop-status" role="status"></p><p id="to-cart" hidden><a class="btn ghost" href="${base}/cart">View cart</a></p>${live ? '' : '<p class="dim">Adding to the cart is off in preview.</p>'}</div></div>`;
     }
   } else if (route.page === 'cart') {

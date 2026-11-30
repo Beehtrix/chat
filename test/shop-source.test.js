@@ -1,6 +1,6 @@
 // The Thor source against a fake fetch: what it asks, what it passes on, and what it refuses.
 import { describe, expect, test } from 'bun:test';
-import { MAX_PAGE_ITEMS, moneyText, OPERATIONS, previewSource, quoteSearch, thorSource } from '../src/shop-source.js';
+import { MAX_PAGE_ITEMS, moneyText, OPERATIONS, previewSource, thorSource } from '../src/shop-source.js';
 import { CAPABILITIES } from '../src/capabilities.generated.js';
 
 const GRANT = 'grant_SECRET_value_123';
@@ -52,11 +52,10 @@ describe('thorSource', () => {
     expect(none.products).toEqual([]);
     expect(none.note).toMatch(/No category/);
   });
-  test('search is quoted', async () => {
-    expect(quoteSearch('red "cup" \\ x')).toBe('"red \\"cup\\" \\\\ x"');
+  test('search goes to the BFF as plain text: the BFF quotes it (thor-bff app.ts), so it is never quoted twice', async () => {
     const f = fake(() => ok({ products: { nodes: [] } }));
     await src(f).call('ProductGrid', { search: 'big "mug"' });
-    expect(f.calls[0].body.variables.search).toBe('"big \\"mug\\""');
+    expect(f.calls[0].body.variables.search).toBe('big "mug"');
   });
   test('the cart and checkoutUrl pass through as Thor sent them', async () => {
     const f = fake((b) => ok(b.operation === 'CartCreate' ? { cartCreate: { cart: cart({ lineItems: { nodes: [] } }), errors: null } } : { cartLineItemsAdd: { cart: cart(), errors: null } }));
