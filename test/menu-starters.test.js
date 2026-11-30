@@ -17,6 +17,7 @@ test('the chips fill the composer with the starters, not with their own copies',
   expect(menu).toContain('onAsk(STARTERS.website)');
   expect(menu).toContain('onAsk(STARTERS.search)');
   expect(menu).toContain('onAsk(STARTERS.maps)');
+  expect(menu).toContain('onAsk(STARTERS.weather)');
   for (const s of Object.values(STARTERS)) expect(s.endsWith(' ')).toBe(true);
 });
 
@@ -29,6 +30,11 @@ test('Maps: the starter and one word runs the maps connector', () => {
   expect(parseConnectorCommand(STARTERS.maps.trim())).toBeNull();
   expect(parseConnectorCommand(STARTERS.maps + 'Bled')).toMatchObject({ id: 'maps', live: true, args: { cmd: 'find-place', query: 'Bled' } });
   expect(STARTERS.maps).not.toMatch(/here/i);
+});
+
+test('Weather: the starter and one word runs the weather connector', () => {
+  expect(parseConnectorCommand(STARTERS.weather.trim())).toBeNull();
+  expect(parseConnectorCommand(STARTERS.weather + 'Bled')).toMatchObject({ id: 'weather', live: true, args: { cmd: 'forecast', place: 'Bled' } });
 });
 
 test('Website: the starter and one word is a build, not a connector, a voice command or a web lookup', () => {
