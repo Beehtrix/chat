@@ -242,3 +242,19 @@ describe('a Thor shop with a grant', () => {
     expect(html).not.toContain(GRANT);
   });
 });
+
+describe('long product handles and the cart badge (review of #684)', () => {
+  test('a 200-character handle that is long once encoded still reaches the product route', async () => {
+    const { shopRoute } = await import('../src/shop.js');
+    const handle = '漢'.repeat(200);
+    const path = `/shop/0123456789abcdef/products/${encodeURIComponent(handle)}`;
+    expect(path.length - '/shop/0123456789abcdef/products/'.length).toBeGreaterThan(300);
+    expect(shopRoute(path)).toEqual({ id: '0123456789abcdef', page: 'product', handle });
+    expect(shopRoute(`/shop/0123456789abcdef/products/${encodeURIComponent('x'.repeat(201))}`)).toBeNull();
+  });
+
+  test('the header badge counts item quantities, not line rows', async () => {
+    const src = readFileSync(new URL('../src/shop.js', import.meta.url), 'utf8');
+    expect(src).toContain('l.lines.reduce(function(n,x){return n+(x.quantity>0?x.quantity:0)},0)');
+  });
+});

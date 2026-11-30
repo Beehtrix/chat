@@ -110,7 +110,7 @@ export function shopRoute(pathname) {
   if (rest === 'cart') return { id, page: 'cart' };
   let x;
   if ((x = /^collections\/([a-z0-9-]{1,40})$/.exec(rest))) return { id, page: 'collection', slug: x[1] };
-  if ((x = /^products\/([^/]{1,300})$/.exec(rest))) {
+  if ((x = /^products\/([^/]{1,1800})$/.exec(rest))) {
     let handle = '';
     try { handle = decodeURIComponent(x[1]); } catch { return null; }
     return HANDLE.test(handle) ? { id, page: 'product', handle } : null;
@@ -153,7 +153,7 @@ function last(){try{return JSON.parse(get(K+'last')||'null')}catch(e){return nul
 function api(op,body){return fetch(base+'/api/'+op,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body||{}),credentials:'same-origin',redirect:'error'}).then(function(r){return r.json().catch(function(){return{error:'The store did not answer.'}})}).catch(function(){return{error:'The store did not answer.'}})}
 function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e}
 function safe(u){try{var x=new URL(u);return x.protocol==='https:'||x.protocol==='http:'?x.href:''}catch(e){return''}}
-function count(){var c=document.getElementById('cart-count'),l=last();if(c)c.textContent=l&&l.lines&&l.lines.length?String(l.lines.length):l&&l.count>0?String(l.count):''}
+function count(){var c=document.getElementById('cart-count'),l=last();if(c)c.textContent=l&&l.lines&&l.lines.length?String(l.lines.reduce(function(n,x){return n+(x.quantity>0?x.quantity:0)},0)||l.lines.length):l&&l.count>0?String(l.count):''}
 function status(t){var s=document.getElementById('shop-status');if(s)s.textContent=t||''}
 function draw(cart){var box=document.getElementById('cart');if(!box)return;box.textContent='';
 if(!live){box.appendChild(el('p','dim','Cart and checkout are off in preview. They switch on when your Thor store is connected.'));var d=el('button','btn ghost','Checkout');d.disabled=true;box.appendChild(d);return}
