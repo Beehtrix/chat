@@ -9,6 +9,8 @@ import {Icon} from '@astryxdesign/core/Icon';
 import {ProgressBar} from '@astryxdesign/core/ProgressBar';
 import {Badge} from '@astryxdesign/core/Badge';
 import {useCompact} from './ChatRow.jsx';
+import {Tip} from './Tip.jsx';
+import {KEYS} from './keymap.js';
 import {
   PhotoIcon, SpeakerWaveIcon, FilmIcon, ComputerDesktopIcon, MicrophoneIcon, KeyIcon, GlobeAltIcon, MagnifyingGlassIcon, MapPinIcon,
 } from '@heroicons/react/24/outline';
@@ -82,13 +84,16 @@ export function PlusHeader({usage, named, onPick, onAsk}) {
   );
 }
 
-// Three equal icon buttons with a short label under each (as on a phone dock), so they fit a 320px bottom sheet. The title holds the
-// keyboard shortcut for a desktop hover; the badge says the free AI answers.
-function Tool({label, icon, onClick, hint, badge}) {
+// Three equal icon buttons with a short label under each (as on a phone dock), so they fit a 320px bottom sheet. Each button is a Tip:
+// on desktop hovering or focusing it shows the name and the shortcut as keycaps, and in Explain mode (or a press and hold on a phone)
+// it opens the animated card for that tool. The badge says the free AI answers.
+function Tool({label, icon, onClick, tip, badge}) {
   return (
-    <VStack gap={0} align="center" title={hint} style={{flex: '1 1 0', minWidth: 0, position: 'relative'}}>
-      <Button label={label} isIconOnly variant="ghost" size="md" icon={<Icon icon={icon} size="md" />} onClick={onClick} />
-      <Text type="supporting" color="secondary">{label}</Text>
+    <VStack gap={0} align="center" style={{flex: '1 1 0', minWidth: 0, position: 'relative'}}>
+      <Tip title={tip.title} scene={tip.scene} keys={tip.keys} text={tip.text} placement="above">
+        <Button label={label} isIconOnly variant="ghost" size="md" icon={<Icon icon={icon} size="md" />} onClick={onClick} />
+      </Tip>
+      <Text type="supporting" color="secondary" style={{maxWidth: '100%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'}}>{label}</Text>
       {badge && <span style={{position: 'absolute', top: -6, right: 'calc(50% - 58px)'}}><Badge label={badge} /></span>}
     </VStack>
   );
@@ -97,9 +102,12 @@ function Tool({label, icon, onClick, hint, badge}) {
 export function PlusFooter({free, onDictate, onComputers, onModel}) {
   return (
     <HStack gap={1} role="group" aria-label="Quick tools" style={{padding: 'var(--space-1, 4px) var(--space-2, 8px)'}}>
-      <Tool label="Dictate" icon={MicrophoneIcon} onClick={onDictate} hint="Dictate (Cmd+Shift+D)" />
-      <Tool label="Computers" icon={ComputerDesktopIcon} onClick={onComputers} hint="Choose computers (Cmd+Shift+K)" />
-      <Tool label="AI model" icon={KeyIcon} onClick={onModel} hint="Choose AI model: free, or your own key (Cmd+Shift+M)" badge={free ? 'Free' : undefined} />
+      <Tool label="Dictate" icon={MicrophoneIcon} onClick={onDictate}
+        tip={{title: 'Dictate', scene: 'dictate', keys: KEYS.dictate, text: 'Dictate: speak your task and it turns into text.'}} />
+      <Tool label="Computers" icon={ComputerDesktopIcon} onClick={onComputers}
+        tip={{title: 'Computers', scene: 'computers', keys: KEYS.computers, text: 'Choose computers: where your app runs.'}} />
+      <Tool label="AI model" icon={KeyIcon} onClick={onModel} badge={free ? 'Free' : undefined}
+        tip={{title: 'AI model', scene: 'model', keys: KEYS.model, text: 'Choose AI model: free, or your own key.'}} />
     </HStack>
   );
 }
