@@ -913,3 +913,10 @@ export const ZH_PATTERNS = [
   [/^You used all (\d*) ?free tasks today\.?$/, (m) => `你已用完今天的${m[1] ? ' ' + m[1] + ' 个' : ''}免费任务。`],
   [/^Voice answered (.+)$/, (m) => `语音返回了 ${m[1]}`]
 ];
+
+// The shop's public Thor store dialog.
+Object.assign(ZH, {
+  'Show real products from a public Thor store. No token needed.': '展示公开 Thor 商店的真实商品，无需令牌。',
+  'Saved. The shop will use this store if it is public. Open the shop link to check: if the store is protected or an id is wrong, you will still see the preview.': '已保存。如果该商店是公开的，店铺将使用它。请打开店铺链接确认：如果商店受保护或编号有误，你看到的仍是预览。',
+  'Connected store:': '已连接的商店：',
+});
