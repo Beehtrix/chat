@@ -554,13 +554,15 @@ export const KEYBOARD_FIT = "(function(){var v=window.visualViewport,r=document.
 
 // What search engines and link previews read about the home page. /classic and the new page at / both use it (#350).
 const DESC_JA = 'Flisk Chat: ウェブサイト、アプリ、複数サービスのシステム、またはタスクを説明するだけ。本物のコンピューターで実行し、結果と公開リンクをお届けします。無料モデル、ログイン不要。';
-// The home page in English (at /) and in Japanese (at /ja/). Each carries the same hreflang set, and its own canonical link:
+const DESC_HI = 'Flisk Chat: वेबसाइट, ऐप, कई सेवाओं वाला सिस्टम या कोई कार्य बताइए। यह असली कंप्यूटर पर चलता है और आपको नतीजा और सार्वजनिक लिंक देता है। मुफ़्त मॉडल, साइन-इन की ज़रूरत नहीं।';
+// The home page in English (at /), Japanese (/ja/) and Hindi (/hi/). Each carries the same hreflang set, and its own canonical link:
 // English stays the default (x-default), and nobody is redirected by language.
 const DESC_ZH = 'Flisk Chat：只需描述网站、应用、多服务系统或任务，它就会在真实的电脑上运行，并把结果和公开链接交给你。免费模型，无需登录。';
 const SEO = {
   en: { url: 'https://chat.flisk.si/', locale: 'en_US', desc: DESC, alt: 'Flisk Chat: open a browser, type, it gets done' },
   ja: { url: 'https://chat.flisk.si/ja/', locale: 'ja_JP', desc: DESC_JA, alt: 'Flisk Chat: ブラウザーを開いて、入力するだけで完了' },
   zh: { url: 'https://chat.flisk.si/zh/', locale: 'zh_CN', desc: DESC_ZH, alt: 'Flisk Chat：打开浏览器，输入，就完成了' },
+  hi: { url: 'https://chat.flisk.si/hi/', locale: 'hi_IN', desc: DESC_HI, alt: 'Flisk Chat: ब्राउज़र खोलें, लिखें, काम हो जाता है' },
 };
 export const seoHead = (lang = 'en') => {
   const { url, locale, desc, alt } = SEO[lang] || SEO.en;

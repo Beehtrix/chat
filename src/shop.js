@@ -7,6 +7,7 @@
 // The pages share the two Flisk looks of src/sites.js (cinematic, editorial) and their inlined fonts. Unlike a /s/ page, a shop page
 // has one script (the cart), allowed by a nonce in its own CSP; see docs/shop.md.
 import { ACCENTS, LOOKS, cinematicCss, editorialCss, str } from './sites.js';
+import { cursorOk, idOk } from './shop-source.js';
 
 // Proposals, not agreed numbers: the spec is capped at 32 KB, and a shop has at most 12 collections.
 export const MAX_SHOP_BYTES = 32 * 1024;
@@ -14,7 +15,25 @@ export const MAX_COLLECTIONS = 12;
 export const PREVIEW_NOTICE = 'Preview: not connected to a Thor store. Prices and checkout appear once your store is connected.';
 
 // What the model is told, added to its instructions after SITE_HELP.
-export const SHOP_HELP = `- To make a shop or an online store (a catalog with collections, product pages, a cart and checkout: the user says shop, store, e-commerce or "sell things"), send ONE "shop" action. It is not a "site": a "site" is a one-page website that only shows things. Send words only: {"shop": {"name": "<shop name>", "tagline": "<one line>", "look": "<cinematic|editorial>", "accent": "<flisk|graphite|midnight|forest>", "collections": [{"name": "<collection name>", "blurb": "<one sentence>"}]}} with 2 to 8 collections. Never send products, prices, stock, images, links or contact details: chat draws the pages and the prices come from the user's own Thor store. The shop starts as a preview with placeholder tiles, no prices and checkout switched off; say that plainly after you send the link, and never promise a price or an order.`;
+export const SHOP_HELP = `- To make a shop or an online store (a catalog with collections, product pages, a cart and checkout: the user says shop, store, e-commerce or "sell things"), send ONE "shop" action. It is not a "site": a "site" is a one-page website that only shows things. Send words only: {"shop": {"name": "<shop name>", "tagline": "<one line>", "look": "<cinematic|editorial>", "accent": "<flisk|graphite|midnight|forest>", "collections": [{"name": "<collection name>", "blurb": "<one sentence>"}]}} with 2 to 8 collections. Never send products, prices, stock, images, links or contact details: chat draws the pages and the prices come from the user's own Thor store. Before the shop is built, chat itself asks the person whether they have a public Thor store to connect, or want a preview; you only send the action, never ask that yourself and never ask for a token. A shop with no store connected is a preview with placeholder tiles, no prices and checkout switched off; say that plainly after you send the link, and never promise a price or an order.`;
+
+// What chat asks, in plain words, before it builds a shop (the loop shows it with two buttons: connect now, or make a preview).
+export const SHOP_ASK = 'No store yet? Make a preview first: it shows sample products, no prices, and checkout is off. Or connect a Thor store: Thor is the shop service that holds products, prices and checkout, and the store has to be public, because protected stores are not supported. Never paste a token anywhere: only the public store ids are needed.';
+
+// True when an ASSISTANT message in the history holds a shop link (of this site when `origin` is given): the shop exists, so a later
+// shop action is a change to it and is built without asking again. A link a person pasted does not count. The ask is a UX step, not a
+// gate: the page also sends `shopState` (made or asked) computed over the whole chat, because this history is only the last 6 messages.
+export const hasShopLink = (history, origin = '') => (Array.isArray(history) ? history : []).some((m) => {
+  if (m?.role !== 'assistant') return false;
+  const c = String(m?.content ?? '');
+  return /\/shop\/[a-f0-9]{16}(?![a-f0-9])/.test(c) && (!origin || c.includes(origin + '/shop/'));
+});
+// Says whether chat already asked about a store: the page sends 'asked' once it holds this question, so a typed answer ("preview",
+// "yes", "make it with candles") builds the preview instead of asking again.
+export const SHOP_ASKED = /^No store yet\? Make a preview first/;
+// Ask only a client that said it draws the buttons (askShop), and only once per chat.
+export const shouldAskShop = ({ askShop = false, shopState = '', history = [], origin = '' } = {}) => askShop === true && shopState !== 'made' && shopState !== 'asked'
+  && !hasShopLink(history, origin) && !(Array.isArray(history) && history.some((m) => m?.role === 'assistant' && SHOP_ASKED.test(String(m?.content ?? ''))));
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const slugOf = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
@@ -81,7 +100,7 @@ export function cleanShop(raw, maxBytes = MAX_SHOP_BYTES, { trusted = false } = 
 
 // /shop/<16 hex>[/collections/<slug> | /products/<handle> | /cart | /api/<op>] -> { id, page, ... }, or null.
 // A product handle is Thor's own product id (opaque), so it keeps the characters an id may have.
-export const HANDLE = /^[A-Za-z0-9_.:~/-]{1,200}$/;
+export const HANDLE = { test: idOk };
 export function shopRoute(pathname) {
   const m = /^\/shop\/([a-f0-9]{16})(?:\/(.*))?$/.exec(String(pathname || '').replace(/\/+$/, ''));
   if (!m) return null;
@@ -226,7 +245,7 @@ ${cols.length ? `<h2 class="sh2">Collections</h2><div class="cols">${cols.map((c
       const picker = vs.length > 1 ? `<select id="variant" aria-label="Option">${vs.map((v) => `<option value="${esc(v.id)}"${v.available === false ? ' disabled' : ''}>${esc(clip(v.name, 80))}${v.priceText ? ` · ${esc(clip(v.priceText, 40))}` : ''}</option>`).join('')}</select>` : '';
       const price = first?.priceText || p.priceText;
       body = `${crumbs(esc(clip(p.name, 120)))}${banner}${err}<div class="pg"><div class="pimg">${imgOrArt(p.image, p.imageAlt || p.name)}</div><div><h1>${esc(clip(p.name, 160))}</h1>${live && price ? `<p class="price">${esc(clip(price, 40))}</p>` : ''}${p.description ? `<p class="dim">${esc(clip(p.description, 1200))}</p>` : ''}
-<div class="row">${picker}<input id="qty" type="number" min="1" max="10000" value="1" aria-label="Quantity"${live ? '' : ' disabled'}><button class="btn" type="button" data-add data-variant="${esc(first?.id || '')}"${live && first ? '' : ' disabled'}>Add to cart</button></div>
+<div class="row">${picker}<input id="qty" type="number" min="1" max="10000" value="1" aria-label="Quantity"${live ? '' : ' disabled'}><button class="btn" type="button" data-add data-variant="${esc(first?.id || '')}"${live && vs.some((v) => v.available !== false) ? '' : ' disabled'}>Add to cart</button></div>
 <p class="dim" id="shop-status" role="status"></p><p id="to-cart" hidden><a class="btn ghost" href="${base}/cart">View cart</a></p>${live ? '' : '<p class="dim">Adding to the cart is off in preview.</p>'}</div></div>`;
     }
   } else if (route.page === 'cart') {
@@ -244,6 +263,6 @@ ${cols.length ? `<h2 class="sh2">Collections</h2><div class="cols">${cols.map((c
 }
 
 function pager(base, path, pageInfo, after) {
-  if (!pageInfo?.hasNext || !pageInfo.endCursor || !/^[\w=+/.:~-]{1,512}$/.test(pageInfo.endCursor)) return '';
+  if (!pageInfo?.hasNext || !cursorOk(pageInfo.endCursor)) return '';
   return `<div class="pager"><span class="dim">${after ? 'More' : ''}</span><a class="nl" href="${base}${path}?after=${encodeURIComponent(pageInfo.endCursor)}">Next →</a></div>`;
 }
