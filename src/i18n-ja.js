@@ -248,7 +248,6 @@ export const JA = {
   'English': 'English',
   // shop: connect a public Thor store
   'Connect a public Thor store': '公開 Thor ストアを接続',
-  'Only public Thor stores (no token needed) work. Protected stores are not supported: they show the preview instead. Never paste a token here. Prices always come from Thor, and checkout is Thor\'s own page.': '動作するのは公開されている Thor ストア（トークン不要）だけです。保護されたストアは未対応で、代わりにプレビューが表示されます。ここにトークンを貼り付けないでください。価格は常に Thor のもので、決済も Thor 自身のページで行います。',
   'Connecting a store needs GitHub sign-in, so only you can change your shop.': 'ストアの接続には GitHub でのサインインが必要です。あなただけがショップを変更できます。',
   'Sign in with GitHub': 'GitHub でサインイン',
   'Project slug': 'プロジェクトの slug',
@@ -269,7 +268,6 @@ export const JA = {
   'The price channel id is letters, digits, dashes and underscores only (up to 64).': '価格チャンネル ID は英字・数字・ハイフン・アンダースコアのみ（64文字まで）です。',
   'The country is 2 letters, for example DE.': '国は2文字で入力してください（例: DE）。',
   'The currency is 3 letters, for example EUR.': '通貨は3文字で入力してください（例: EUR）。',
-  'Connected. Your shop now reads its products and prices from this store. Open the shop link to see it.': '接続しました。ショップはこのストアから商品と価格を読み込みます。ショップのリンクを開いて確認してください。',
   'Disconnected. Your shop shows the preview again.': '切断しました。ショップは再びプレビューを表示します。',
   'The store could not be saved. Try again.': 'ストアを保存できませんでした。もう一度お試しください。',
   'attaching a store needs GitHub sign-in': 'ストアの接続には GitHub でのサインインが必要です',
@@ -277,6 +275,19 @@ export const JA = {
   'no such shop of yours': 'そのショップはあなたのものではありません',
   'send the project slug, store id, price channel id, country (2 capitals) and currency (3 capitals)': 'プロジェクトの slug、ストア ID、価格チャンネル ID、国（大文字2文字）、通貨（大文字3文字）を送ってください',
   'that shop could not be saved': 'そのショップを保存できませんでした',
+  'Only public Thor stores (no token needed) work. Protected stores are not supported: they show the preview instead. Never paste a token here. When a public store is connected, prices come from Thor and checkout goes to Thor\'s own page. Until then, or if the store is protected, the shop shows sample products and cannot check out. This only works on your own shops.': '公開されているThorストア（トークン不要）のみ使えます。保護されたストアは対応しておらず、代わりにプレビューが表示されます。ここにトークンを貼り付けないでください。公開ストアを接続すると、価格はThorから取得され、チェックアウトはThor自身のページで行われます。それまで、またはストアが保護されている場合、ショップはサンプル商品を表示し、購入手続きはできません。これはご自身のショップでのみ使えます。',
+  'Saved. The shop will use this store if it is public. Open the shop link to check: if the store is protected or an id is wrong, you will still see the preview.': '保存しました。ストアが公開されていれば、ショップはそのストアを使います。ショップのリンクを開いて確認してください。ストアが保護されている、またはIDが違う場合は、引き続きプレビューが表示されます。',
+  'Nothing was connected, so nothing changed.': '接続されているものがなかったため、変更はありません。',
+  'Preview only: this shop shows sample products and cannot check out.': 'プレビューのみ：このショップはサンプル商品を表示し、購入手続きはできません。',
+  'This shop already has a store connection of its own. A public store you connect here is used instead of it.': 'このショップにはすでに独自のストア接続があります。ここで接続した公開ストアが代わりに使われます。',
+  'Checking what is connected…': '接続状況を確認しています…',
+  'Connected store:': '接続中のストア：',
+  'Shop': 'ショップ',
+  'Sample products until a public Thor store is connected. Connecting works on your own shops only.': '公開Thorストアを接続するまではサンプル商品です。接続はご自身のショップでのみ使えます。',
+  'that is not a shop id': 'ショップIDではありません',
+  'send the store ids': 'ストアのIDを送ってください',
+  'sign in first': '先にサインインしてください',
+  'this only works from chat itself': 'これはチャット自身からのみ使えます',
 };
 
 // Messages the app builds from a number or a name: the Japanese is rebuilt from the English shape.

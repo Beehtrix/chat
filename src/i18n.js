@@ -258,7 +258,6 @@ export const UK = {
   'Beta: paid top-up is not live yet': 'Бета: платне поповнення ще не працює',
   // shop: connect a public Thor store
   'Connect a public Thor store': 'Підключити публічний магазин Thor',
-  'Only public Thor stores (no token needed) work. Protected stores are not supported: they show the preview instead. Never paste a token here. Prices always come from Thor, and checkout is Thor\'s own page.': 'Працюють лише публічні магазини Thor (токен не потрібен). Захищені магазини не підтримуються: замість них показується попередній перегляд. Ніколи не вставляйте тут токен. Ціни завжди беруться з Thor, а оплата відбувається на сторінці самого Thor.',
   'Connecting a store needs GitHub sign-in, so only you can change your shop.': 'Щоб підключити магазин, потрібен вхід через GitHub, тож змінювати ваш магазин можете лише ви.',
   'Project slug': 'Slug проєкту',
   'Store id': 'ID магазину',
@@ -278,12 +277,22 @@ export const UK = {
   'The price channel id is letters, digits, dashes and underscores only (up to 64).': 'ID цінового каналу: лише літери, цифри, дефіси та підкреслення (до 64).',
   'The country is 2 letters, for example DE.': 'Країна: 2 літери, наприклад DE.',
   'The currency is 3 letters, for example EUR.': 'Валюта: 3 літери, наприклад EUR.',
-  'Connected. Your shop now reads its products and prices from this store. Open the shop link to see it.': 'Підключено. Тепер ваш магазин бере товари та ціни з цього магазину. Відкрийте посилання на магазин, щоб побачити.',
   'Disconnected. Your shop shows the preview again.': 'Відключено. Ваш магазин знову показує попередній перегляд.',
   'The store could not be saved. Try again.': 'Не вдалося зберегти магазин. Спробуйте ще раз.',
   'no such shop of yours': 'у вас немає такого магазину',
   'send the project slug, store id, price channel id, country (2 capitals) and currency (3 capitals)': 'надішліть slug проєкту, ID магазину, ID цінового каналу, країну (2 великі літери) та валюту (3 великі літери)',
   'that shop could not be saved': 'цей магазин не вдалося зберегти',
+  'Only public Thor stores (no token needed) work. Protected stores are not supported: they show the preview instead. Never paste a token here. When a public store is connected, prices come from Thor and checkout goes to Thor\'s own page. Until then, or if the store is protected, the shop shows sample products and cannot check out. This only works on your own shops.': 'Працюють лише публічні магазини Thor (токен не потрібен). Захищені магазини не підтримуються: замість них показується попередній перегляд. Ніколи не вставляйте тут токен. Коли публічний магазин підключено, ціни беруться з Thor, а оплата відбувається на сторінці самого Thor. Доти, або якщо магазин захищений, магазин показує зразки товарів і не може оформити замовлення. Це працює лише для ваших власних магазинів.',
+  'Saved. The shop will use this store if it is public. Open the shop link to check: if the store is protected or an id is wrong, you will still see the preview.': 'Збережено. Магазин використовуватиме цей магазин, якщо він публічний. Відкрийте посилання на магазин, щоб перевірити: якщо магазин захищений або ID хибний, ви й далі бачитимете попередній перегляд.',
+  'Nothing was connected, so nothing changed.': 'Нічого не було підключено, тож нічого не змінилось.',
+  'Preview only: this shop shows sample products and cannot check out.': 'Лише попередній перегляд: цей магазин показує зразки товарів і не може оформити замовлення.',
+  'This shop already has a store connection of its own. A public store you connect here is used instead of it.': 'Цей магазин уже має власне підключення до магазину. Публічний магазин, який ви підключите тут, використовуватиметься замість нього.',
+  'Checking what is connected…': 'Перевіряємо, що підключено…',
+  'Connected store:': 'Підключений магазин:',
+  'Shop': 'Магазин',
+  'Sample products until a public Thor store is connected. Connecting works on your own shops only.': 'Зразки товарів, доки не підключено публічний магазин Thor. Підключення працює лише для ваших власних магазинів.',
+  'that is not a shop id': 'це не ID магазину',
+  'Could not reach Chat. Check your connection and try again.': 'Не вдалося зв\'язатися з Chat. Перевірте з\'єднання та спробуйте ще раз.',
 };
 
 // Strings with a number or a name in them.

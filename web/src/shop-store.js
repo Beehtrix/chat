@@ -13,6 +13,11 @@ export function shopIdOf(url, base = 'https://chat.flisk.si') {
   } catch { return ''; }
 }
 
+// The shop id of a link in an answer, only when the link is on this site (same origin) and is a shop page; else ''.
+export function shopLinkOf(url, origin) {
+  try { return new URL(String(url), origin).origin === new URL(origin).origin ? shopIdOf(url, origin) : ''; } catch { return ''; }
+}
+
 // Trim every field; the two codes are upper-cased because the server wants capitals (DE, EUR).
 export function normalize(f = {}) {
   const t = (k) => String(f[k] ?? '').trim();
@@ -34,14 +39,68 @@ export function validateStore(f = {}) {
   return { store: Object.keys(errors).length ? null : s, errors };
 }
 
-// POST /api/shop-store. Resolves { ok, source } or { error } (an English or server message). Never throws.
+// POST /api/shop-store. Resolves { ok, ...answer } or { error } (an English or server message). Never throws.
 export async function sendStore(body, fetchImpl = fetch) {
   try {
     const res = await fetchImpl('/api/shop-store', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     const j = await res.json().catch(() => ({}));
-    if (res.ok && j.ok) return { ok: true, source: j.source };
+    if (res.ok && j.ok) return { ok: true, source: j.source, changed: j.changed, grant: !!j.grant, store: j.store || null };
     return { error: j.error || 'The store could not be saved. Try again.' };
   } catch { return { error: 'Could not reach Chat. Check your connection and try again.' }; }
 }
 export const attachStore = (shop, store, fetchImpl) => sendStore({ shop, store }, fetchImpl);
 export const detachStore = (shop, fetchImpl) => sendStore({ shop, detach: true }, fetchImpl);
+export const storeStatus = (shop, fetchImpl) => sendStore({ shop, status: true }, fetchImpl);
+
+// What the dialog shows and says. All English here; the page translates each string.
+export const MSG = {
+  saved: 'Saved. The shop will use this store if it is public. Open the shop link to check: if the store is protected or an id is wrong, you will still see the preview.',
+  detached: 'Disconnected. Your shop shows the preview again.',
+  nothing: 'Nothing was connected, so nothing changed.',
+  preview: 'Preview only: this shop shows sample products and cannot check out.',
+  grant: 'This shop already has a store connection of its own. A public store you connect here is used instead of it.',
+  checking: 'Checking what is connected…',
+};
+
+// The dialog's state is one object, changed only through `reduce`, so it is the same in the page and in the tests.
+export const initial = () => ({ f: { ...EMPTY }, errors: {}, busy: false, err: '', done: '', status: null });
+export function reduce(s, a) {
+  switch (a.type) {
+    case 'reset': return initial();
+    case 'field': return { ...s, f: { ...s.f, [a.key]: a.value } };
+    case 'invalid': return { ...s, errors: a.errors, err: '', done: '' };
+    case 'busy': return { ...s, busy: true, err: '', done: '', errors: {} };
+    case 'failed': return { ...s, busy: false, err: a.error };
+    case 'saved': return { ...s, busy: false, done: a.message, status: a.status, f: { ...EMPTY } };
+    case 'status': return { ...s, status: a.status };
+    default: return s;
+  }
+}
+
+// What is attached, from a server answer: { kind: 'public', store } | { kind: 'grant' } | { kind: 'preview' }.
+export const statusOf = (r) => (r && r.ok ? (r.store ? { kind: 'public', store: r.store } : r.grant ? { kind: 'grant' } : { kind: 'preview' }) : null);
+
+// The three actions. Each takes the current state, dispatches, and resolves when done. A server answer for another shop is never applied:
+// `current()` says which shop the dialog is on now.
+export async function connect({ shop, state, dispatch, current = () => shop, fetchImpl }) {
+  const v = validateStore(state.f);
+  dispatch({ type: 'invalid', errors: v.errors });
+  if (!v.store) return { invalid: Object.keys(v.errors)[0] };
+  dispatch({ type: 'busy' });
+  const r = await attachStore(shop, v.store, fetchImpl);
+  if (current() !== shop) return r;
+  dispatch(r.ok ? { type: 'saved', message: MSG.saved, status: statusOf(r) } : { type: 'failed', error: r.error });
+  return r;
+}
+export async function disconnect({ shop, dispatch, current = () => shop, fetchImpl }) {
+  dispatch({ type: 'busy' });
+  const r = await detachStore(shop, fetchImpl);
+  if (current() !== shop) return r;
+  dispatch(r.ok ? { type: 'saved', message: r.changed === false ? MSG.nothing : MSG.detached, status: statusOf(r) } : { type: 'failed', error: r.error });
+  return r;
+}
+export async function load({ shop, dispatch, current = () => shop, fetchImpl }) {
+  const r = await storeStatus(shop, fetchImpl);
+  if (current() === shop && r.ok) dispatch({ type: 'status', status: statusOf(r) });
+  return r;
+}

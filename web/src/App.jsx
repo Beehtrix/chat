@@ -27,7 +27,7 @@ import {FaviconsDialog} from './Favicons.jsx';
 import {parseIconCommand} from './favicons.js';
 import {HeicDialog} from './Heic.jsx';
 import {ShopStoreDialog} from './ShopStore.jsx';
-import {shopIdOf} from './shop-store.js';
+import {shopLinkOf} from './shop-store.js';
 import {parseHeicCommand, isConvertibleFile} from './heic.js';
 import {SignPdfDialog} from './SignPdf.jsx';
 import {parseSignPdfCommand} from './sign-pdf.js';
@@ -134,10 +134,10 @@ function Answer({t, onAgain, onPick, onPreview, openUrl, onOpenChat, onQuote, on
         // A page this chat published (/s/<id>) is kept 7 days, so it can be downloaded to keep it, as on /classic (#354).
         // Compare the parsed address: a raw prefix check would accept /s/../ paths that leave /s/ once the browser normalizes them.
         const page = typeof location !== 'undefined' && (() => { try { const x = new URL(u, location.origin); return x.origin === location.origin && x.pathname.startsWith('/s/'); } catch { return false; } })();
-        const shop = onShopStore && typeof location !== 'undefined' && (() => { try { return new URL(u, location.origin).origin === location.origin ? shopIdOf(u, location.origin) : ''; } catch { return ''; } })();
+        const shop = onShopStore && typeof location !== 'undefined' ? shopLinkOf(u, location.origin) : '';
         return (
           <Card key={u}><VStack gap={2}>
-            <HStack gap={2} align="center"><Badge label="Live" variant="success" /><Text type="supporting" color="secondary">{page ? 'Kept 7 days. Download the page to keep it.' : t.kept && t.kept.days ? 'Kept ' + t.kept.days + ' days' : 'Real link'}</Text></HStack>
+            <HStack gap={2} align="center"><Badge label={shop ? 'Shop' : 'Live'} variant={shop ? 'neutral' : 'success'} /><Text type="supporting" color="secondary">{shop ? 'Sample products until a public Thor store is connected. Connecting works on your own shops only.' : page ? 'Kept 7 days. Download the page to keep it.' : t.kept && t.kept.days ? 'Kept ' + t.kept.days + ' days' : 'Real link'}</Text></HStack>
             <Text weight="semibold" style={{wordBreak: 'break-all'}}>{u}</Text>
             <HStack gap={2} wrap="wrap">
               {page && onPreview && <Button label={openUrl === u ? 'Preview open' : 'Preview'} variant="primary" onClick={() => onPreview(u)} />}
@@ -921,7 +921,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
       <SettingsDialog open={setOpen} onClose={closeSettings} section={setSec} onSection={setSetSec} scheme={scheme} setScheme={setScheme} explain={explain} onExplain={() => { setExplain((e) => !e); setCaption(''); }} onModel={() => setMdlOpen(true)} />
       <PluginsDialog open={plugOpen} startTab={plugTab} onClose={() => setPlugOpen(false)} onStudio={() => setStudio(true)} onAltText={(p) => { if (files.some(isPhoto)) toChatPlugin(p.voice[0], files); else { setValue(p.voice[0]); setNotice('Attach a photo first (+ -> Attach files), then send.'); fileIn.current && fileIn.current.click(); } }} onHistorySearch={() => { if (value.trim()) { const q = value.trim(); setValue(''); runHistorySearch(q); } else runHistorySearch(''); }} onReadAloud={readResult} onVoiceCommands={() => setTalk(true)} onSignPdf={() => openSignPdf(files)} onIcons={() => openIcons(files)} onHeic={() => openHeic(files)} onOcr={(p) => { if (!toOcr(p.voice[0], files)) { setValue(p.voice[0]); setNotice('Attach a photo or PDF first (+ -> Attach files), then send.'); fileIn.current && fileIn.current.click(); } }} />
       <SignPdfDialog open={signPdfOpen} onClose={() => { setSignPdfOpen(false); setSignPdfFile(null); }} initialFile={signPdfFile} />
-      <ShopStoreDialog open={!!shopStore} shop={shopStore} onClose={() => setShopStore('')} />
+      <ShopStoreDialog key={shopStore} open={!!shopStore} shop={shopStore} onClose={() => setShopStore('')} />
       <HeicDialog open={heicOpen} onClose={() => { setHeicOpen(false); setHeicFiles([]); }} initialFiles={heicFiles} />
       <FaviconsDialog open={iconsOpen} onClose={() => { setIconsOpen(false); setIconsFile(null); }} initialFile={iconsFile} />
       <ModelDialog open={mdlOpen} onClose={() => setMdlOpen(false)} models={BOOT.models || []} value={sel} onUse={setSel} />
