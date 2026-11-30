@@ -31,13 +31,15 @@ export const DEFAULT_MODELS = [
 ];
 
 // Keeps only well-formed catalogue entries that chat can actually call.
+// The inference catalog still names the free model "Flisk Wolf"; a person reads "The free AI" (#657). The id stays.
+export const FREE_NAME = 'The free AI';
 export function cleanModels(list) {
   const keys = new Set(AI_CHOICES.map(([v]) => (v === 'wolf' ? '' : v)));
   const s = (v, n) => String(v ?? '').slice(0, n);
   const out = (Array.isArray(list) ? list : [])
     .filter((m) => m && typeof m.id === 'string' && typeof m.name === 'string' && keys.has(String(m.key ?? '')))
     .slice(0, 60)
-    .map((m) => ({ id: s(m.id, 60), name: s(m.name, 60), provider: s(m.provider, 30), providerName: s(m.providerName, 30), description: s(m.description, 140), price: s(m.price, 5), free: m.key === '', key: s(m.key, 20), model: /^[A-Za-z0-9._:\/-]{0,80}$/.test(String(m.model ?? '')) ? s(m.model, 80) : '', ...(m.new === true ? { new: true } : {}) }));
+    .map((m) => ({ id: s(m.id, 60), name: m.key === '' && /wolf/i.test(String(m.name)) ? FREE_NAME : s(m.name, 60), provider: s(m.provider, 30), providerName: s(m.providerName, 30), description: s(m.description, 140), price: s(m.price, 5), free: m.key === '', key: s(m.key, 20), model: /^[A-Za-z0-9._:\/-]{0,80}$/.test(String(m.model ?? '')) ? s(m.model, 80) : '', ...(m.new === true ? { new: true } : {}) }));
   return out.some((m) => m.free) ? out : DEFAULT_MODELS;
 }
 
