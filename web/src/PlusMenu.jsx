@@ -11,6 +11,7 @@ import {Badge} from '@astryxdesign/core/Badge';
 import {useCompact} from './ChatRow.jsx';
 import {Tip} from './Tip.jsx';
 import {KEYS} from './keymap.js';
+import {STARTERS} from './plus-starters.js';
 import {
   PhotoIcon, SpeakerWaveIcon, FilmIcon, ComputerDesktopIcon, MicrophoneIcon, KeyIcon, GlobeAltIcon, MagnifyingGlassIcon, MapPinIcon,
 } from '@heroicons/react/24/outline';
@@ -76,9 +77,9 @@ export function PlusHeader({usage, named, onPick, onAsk}) {
         : <Text type="supporting" color="secondary" style={{padding: '0 4px'}}>{usage === null ? 'Checking what is left…' : 'Usage is not available right now.'}</Text>}
       <Text type="supporting" weight="semibold" color="secondary" style={{padding: '0 4px'}}>ASK IT TO</Text>
       <div style={{display: 'flex', flexWrap: 'wrap', gap: 6}}>
-        <Button label="Website" variant="secondary" size="sm" icon={<Icon icon={GlobeAltIcon} size="sm" />} onClick={() => onAsk('Make me a website about ')} />
-        <Button label="Search" variant="secondary" size="sm" icon={<Icon icon={MagnifyingGlassIcon} size="sm" />} onClick={() => onAsk('Search the web for ')} />
-        <Button label="Maps" variant="secondary" size="sm" icon={<Icon icon={MapPinIcon} size="sm" />} onClick={() => onAsk('Directions from here to ')} />
+        <Button label="Website" variant="secondary" size="sm" icon={<Icon icon={GlobeAltIcon} size="sm" />} onClick={() => onAsk(STARTERS.website)} />
+        <Button label="Search" variant="secondary" size="sm" icon={<Icon icon={MagnifyingGlassIcon} size="sm" />} onClick={() => onAsk(STARTERS.search)} />
+        <Button label="Maps" variant="secondary" size="sm" icon={<Icon icon={MapPinIcon} size="sm" />} onClick={() => onAsk(STARTERS.maps)} />
       </div>
     </VStack>
   );
