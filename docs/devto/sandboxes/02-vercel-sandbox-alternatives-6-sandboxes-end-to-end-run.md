@@ -52,7 +52,17 @@ curl -X POST https://fleet.flisk.si/v1/pods \
   -d '{"cpu":2,"ram":4,"provider":"daytona"}'
 ```
 
-Send several keys and Fleet starts the pod on the cheapest and falls back to the next one on failure. Run, write file, read file and stop stay the same calls.
+The \`provider\` field pins the pod to one provider ("use only this provider"). To let Fleet choose instead, drop \`provider\` and send the key header of every provider you have:
+
+```bash
+curl -X POST https://fleet.flisk.si/v1/pods \
+  -H "Authorization: Bearer fleet_..." \
+  -H "X-Daytona-Key: ..." \
+  -H "<another provider's key header>: ..." \
+  -d '{"cpu":2,"ram":4}'
+```
+
+Fleet then starts the pod on the cheapest and moves to the next one if it fails. Run, write file, read file and stop stay the same calls.
 
 ## What this list does not tell you
 

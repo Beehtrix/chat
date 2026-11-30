@@ -41,7 +41,7 @@ Prices are list prices for 2 vCPU / 4 GB per hour, read on 2026-11-12.
 
 ## Switch without rewriting your agent
 
-If your agent talks to Fleet, the provider is a header, not a code change. Send the key for the provider you want:
+If your agent talks to Fleet, the provider is a header, not a code change. Pin one provider by sending its key and `provider`:
 
 ```bash
 curl -X POST https://fleet.flisk.si/v1/pods \
@@ -52,7 +52,17 @@ curl -X POST https://fleet.flisk.si/v1/pods \
 
 ![Agent calls Fleet, a header picks the provider, the same four calls run](../img/sandboxes/d4-switch.png)
 
-Send several keys and Fleet starts the pod on the cheapest and moves to the next one if it fails. The calls stay the same:
+The \`provider\` field pins the pod to one provider ("use only this provider"). To let Fleet choose instead, drop \`provider\` and send the key header of every provider you have:
+
+```bash
+curl -X POST https://fleet.flisk.si/v1/pods \
+  -H "Authorization: Bearer fleet_..." \
+  -H "X-Daytona-Key: ..." \
+  -H "<another provider's key header>: ..." \
+  -d '{"cpu":2,"ram":4}'
+```
+
+Fleet then starts the pod on the cheapest and moves to the next one if it fails. The calls stay the same:
 
 | Call | Does |
 |---|---|
