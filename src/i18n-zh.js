@@ -252,7 +252,7 @@ export const ZH = {
   'Use my own key (BYOK)': '使用我自己的密钥（BYOK）',
   'Top up credits': '充值额度',
   '(beta)': '（测试版）',
-  'Beta: paid top-up is not live yet': '测试版：付费充值尚未开放',
+  'Paid top-up is not live yet': '付费充值尚未开放',
   'Connect a public Thor store': '连接公开的 Thor 商店',
   'Connecting a store needs GitHub sign-in, so only you can change your shop.': '连接商店需要 GitHub 登录，这样只有你能修改自己的商店。',
   'Project slug': '项目标识（slug）',
@@ -569,7 +569,7 @@ export const ZH = {
   'Everything extra lives here. The AI works out whether you want an answer, a website, a video or a picture, so there is no mode to pick.': '所有额外功能都在这里。AI 会自行判断你想要回答、网站、视频还是图片，因此无需选择模式。',
   'Pastes the key you copied, with stray spaces and line breaks removed.': '粘贴你复制的密钥，并去除多余空格和换行。',
   'Show or hide the key so you can check it pasted right.': '显示或隐藏密钥，以便检查是否粘贴正确。',
-  'English': '中文',
+  'English': 'English',
 
   // ---- strings in the new app (web/src, src/app-page.js) not in the other dictionaries
   'Create image': '生成图片',

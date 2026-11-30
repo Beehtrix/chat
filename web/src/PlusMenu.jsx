@@ -35,10 +35,10 @@ export function useUsage(open) {
   useEffect(() => {
     if (!open) return undefined;
     let live = true;
-    // A failed read keeps the numbers already shown (and tries once more) instead of replacing them with "not available".
+    // A failed read keeps the numbers already shown (and tries once more); a counter the server could not read keeps its last value.
     const read = (again) => fetch('/settings/data', {cache: 'no-store', headers: {accept: 'application/json'}})
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error('usage ' + r.status))))
-      .then((d) => { if (live && Array.isArray(d.usage) && d.usage.length) setUsage(d.usage); else if (live) setUsage((p) => p || []); })
+      .then((d) => { if (!live) return; const rows = Array.isArray(d.usage) ? d.usage : []; setUsage((p) => { const keep = (p || []).filter((u) => !rows.some((r) => r.key === u.key)); return rows.length || keep.length ? [...rows, ...keep] : []; }); })
       .catch(() => { if (!live) return; if (again) setTimeout(() => live && read(false), 800); else setUsage((p) => p || []); });
     read(true);
     return () => { live = false; };
