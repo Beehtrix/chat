@@ -78,3 +78,8 @@ test('the usage rows stack in a column on desktop, so the + menu is not as wide 
   // 100%-wide rows in a wrapping flex row are measured side by side, which made the popover about 790px wide.
   expect(plus).toContain("{display: 'flex', flexDirection: 'column'}");
 });
+
+test('the footer label presses its tool too, not only the icon', () => {
+  const plus = readFileSync(new URL('../web/src/PlusMenu.jsx', import.meta.url), 'utf8');
+  expect(plus).toContain("onClick={(e) => { if (!e.target.closest('button')) onClick(); }}");
+});
