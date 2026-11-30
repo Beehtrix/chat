@@ -35,7 +35,7 @@ const EARLY_EVENTS = new Set(['delta', 'thinking', 'sources']);
 import { placeFrom, warmWeather, weatherNote } from './weather.js';
 import { ALEXA_PER_DAY, MAX_VOICE, alexaHandle, sign as alexaSign } from './alexa.js';
 import { withSecurityHeaders } from './security-headers.js';
-import { attachPublicStore, handleShop } from './shop-route.js';
+import { askedShop, attachPublicStore, handleShop } from './shop-route.js';
 import { MAX_SHOP_BYTES } from './shop.js';
 import { asksBuild, MAX_TALK_SENTENCES, spokenReply, talkMessages, talkReply, transcribe } from './voice.js';
 export * from './voice.js';
@@ -799,6 +799,20 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
       if (!status && (await overQuota(env, 'shop-store', { anon, id: await who(login) }))) return json(429, { error: 'store limit for today' });
       const r = await attachPublicStore(env, login, body.shop, body.store, { detach: body.detach === true, status });
       return json(r.status, r.ok ? { ok: true, source: r.source, changed: r.changed, grant: r.grant, store: r.store } : { error: r.error });
+    }
+
+    // "Ask first": the owner answered chat's question about a Thor store. Creates the shop in one step, already attached when a public
+    // store came with it, else a preview. The spec is cleaned again and only this route may add a store; no token is asked for.
+    if (path === '/api/shop-create') {
+      const body = await readJson(request);
+      if (!body || typeof body !== 'object') return json(400, { error: 'send the store ids' });
+      const built = askedShop(body.spec, body.store);
+      if (!built.ok) return json(built.status, { error: built.error });
+      if (built.spec.publicStore && anon) return json(403, { error: 'attaching a store needs GitHub sign-in' });
+      if (await overQuota(env, 'shop-store', { anon, id: await who(login) })) return json(429, { error: 'store limit for today' });
+      const made = await publishShop(env, login, built.spec, origin);
+      if (made.error) return json(400, { error: made.error });
+      return json(200, { ok: true, url: made.url, source: built.spec.source });
     }
 
     if (path === '/api/review-ai') {

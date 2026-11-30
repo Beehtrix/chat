@@ -7,7 +7,7 @@ import { parseWidget } from './widgets.js';
 import { cleanVideo, makeVideo } from './video.js';
 import { cleanSystem, makeSystem } from './system.js';
 import { cleanShare, KEEP_DAYS, shareApp } from './share.js';
-import { cleanShop } from './shop.js';
+import { SHOP_ASK, cleanShop, hasShopLink } from './shop.js';
 import { cleanSite, LAYOUTS, photoPrompt, renderSite } from './sites.js';
 import { scrub, setupGithub } from './github.js';
 import { searchWords, sourcesNote, splitPoints, wantsLookup, withSources } from './lookup.js';
@@ -1033,6 +1033,14 @@ export async function runTask({ grade = null, stream = false, decision = null, c
             : `it works until ${new Date(r.expiresAt).toUTCString()} (about ${mins > 90 ? `${Math.round(mins / 60)} hours` : `${mins} minutes`}), when ${provider || 'the provider'} ends the computer${r.wakesOnVisit ? ' (until then it sleeps when idle and a visit wakes it)' : ''}; tell the user how long it lasts`;
           shown = { live: r.url, note: `This is the running app (website and API), kept running after you answer; ${lasts}. Say this link first.` };
         }
+      } else if (action.type === 'shop' && !ranApp && publishShop && !hasShopLink(history)) {
+        // Ask first: nothing is built yet. The page shows two buttons (connect a public Thor store now, or make a preview) and builds
+        // the shop from this cleaned spec through the owner-only /api/shop-create. A shop link already in the chat means the person
+        // chose before (or the shop exists), so then the shop is built or changed without asking again.
+        stats.shopAsk = true;
+        emit({ type: 'shopask', spec: action.spec });
+        emit({ type: 'answer', text: SHOP_ASK });
+        return await finish(SHOP_ASK);
       } else if (action.type === 'shop' && !ranApp) {
         // A shop is drawn on the Worker from words only (src/shop.js) and starts as a preview: no prices, checkout off.
         stats.copy = true;

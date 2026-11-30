@@ -3,12 +3,12 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { createElement } from '../web/node_modules/react/index.js';
 import { renderToString } from '../web/node_modules/react-dom/server.js';
-import { EMPTY, MSG, attachStore, connect, detachStore, disconnect, initial, load, normalize, reduce, shopIdOf, shopLinkOf, storeStatus, validateStore } from '../web/src/shop-store.js';
+import { EMPTY, MSG, attachStore, connect, create, createShop, detachStore, disconnect, initial, load, normalize, reduce, shopIdOf, shopLinkOf, storeStatus, validateStore } from '../web/src/shop-store.js';
 import { BOOT } from '../web/src/api.js';
 // Another test file may leave a fake `window` behind, and the UI kit then wants requestAnimationFrame when it loads.
 globalThis.requestAnimationFrame ??= () => 0;
 const { ShopStoreBody } = await import('../web/src/ShopStore.jsx');
-import { cleanPublicStore } from '../src/shop.js';
+import { SHOP_ASK, cleanPublicStore } from '../src/shop.js';
 import { UK } from '../src/i18n.js';
 import { JA } from '../src/i18n-ja.js';
 
@@ -236,7 +236,14 @@ describe('words', () => {
     for (const m of jsx.matchAll(/label="([^"]+)"/g)) strings.add(m[1]);
     for (const m of jsx.matchAll(/<(?:Heading|Text)[^>]*>([^<{]+)<\/(?:Heading|Text)>/g)) strings.add(m[1].trim());
     for (const m of jsx.matchAll(/<>([^<{]+)<b>/g)) strings.add(m[1].trim());
-    // the shop-link card in App.jsx: its button, its tip and its text
+    // the ask-first card and the shop-link card in App.jsx: buttons, tips and texts
+    for (const m of read('../web/src/App.jsx').matchAll(/<Tip text="((?:Use a public Thor|See the shop with sample)[^"]*)"/g)) strings.add(m[1]);
+    strings.add('Connect now');
+    strings.add('Make a preview');
+    strings.add('Connected to your Thor store: products and prices come from Thor. If the store is protected or an id is wrong, you will see the preview.');
+    strings.add(SHOP_ASK);
+    strings.add('The shop could not be made. Try again.');
+    strings.add('that shop has no name');
     strings.add('Shop');
     strings.add('Sample products until a public Thor store is connected. Connecting works on your own shops only.');
     strings.add('Show real products from a public Thor store. No token needed.');
@@ -252,5 +259,57 @@ describe('words', () => {
     expect(jsx).toContain('Never paste a token here');
     expect(jsx).toContain('needs GitHub sign-in');
     expect(jsx).not.toMatch(/type="password"/);
+  });
+});
+
+describe('ask first: the dialog makes the shop already attached', () => {
+  const spec = { name: 'Hearth', collections: [{ name: 'Candles', slug: 'candles', blurb: '' }], source: 'preview' };
+  const okFetch = (calls) => async (url, init) => { calls.push({ url, body: JSON.parse(init.body) }); return new Response(JSON.stringify({ ok: true, url: 'https://chat.flisk.si/shop/0123456789abcdef', source: 'thor' }), { status: 200 }); };
+  test('createShop sends the spec and the ids to /api/shop-create, and never anything like a token', async () => {
+    const calls = [];
+    const r = await createShop(spec, OK, okFetch(calls));
+    expect(r).toEqual({ ok: true, url: 'https://chat.flisk.si/shop/0123456789abcdef', source: 'thor' });
+    expect(calls[0].url).toBe('/api/shop-create');
+    expect(calls[0].body).toEqual({ spec, store: OK });
+    const none = [];
+    await createShop(spec, null, okFetch(none));
+    expect(none[0].body).toEqual({ spec });
+  });
+  test('create validates first (no call on bad ids), then calls onCreated with the link', async () => {
+    const calls = [];
+    const seen = [];
+    const dispatch = (a) => seen.push(a);
+    const bad = await create({ spec, state: { f: { ...EMPTY } }, dispatch, fetchImpl: okFetch(calls) });
+    expect(bad.invalid).toBe('slug');
+    expect(calls).toHaveLength(0);
+    let made = null;
+    const good = await create({ spec, state: { f: { ...OK } }, dispatch, onCreated: (r) => { made = r; }, fetchImpl: okFetch(calls) });
+    expect(good.ok).toBe(true);
+    expect(made.url).toContain('/shop/0123456789abcdef');
+    expect(calls).toHaveLength(1);
+  });
+  test('a server error is shown as sent and the dialog stays open', async () => {
+    const dispatch = (a) => dispatch.seen.push(a);
+    dispatch.seen = [];
+    const r = await create({ spec, state: { f: { ...OK } }, dispatch, fetchImpl: async () => new Response(JSON.stringify({ error: 'attaching a store needs GitHub sign-in' }), { status: 403 }) });
+    expect(r.error).toBe('attaching a store needs GitHub sign-in');
+    expect(dispatch.seen.at(-1)).toEqual({ type: 'failed', error: 'attaching a store needs GitHub sign-in' });
+  });
+  test('creating mode: no Disconnect, says the shop is made on connect, a Thor store must exist first, never paste a token; guests see sign-in', () => {
+    const props = { s: initial(), inputs: {}, onField() {}, onConnect() {}, onDisconnect() {}, onClose() {} };
+    const h = renderToString(createElement(ShopStoreBody, { ...props, signedIn: true, creating: true }));
+    expect(h).toContain('Make my shop with this store');
+    expect(h).not.toContain('Disconnect store');
+    expect(h).toContain(MSG.pending);
+    expect(h).toContain('npx create-thor-store');
+    expect(h).toContain('Never paste a token here');
+    expect(renderToString(createElement(ShopStoreBody, { ...props, signedIn: false, creating: true }))).toContain('Sign in with GitHub');
+  });
+  test('chat events: shopask puts the spec on the turn, the answer is the question, and nothing else is invented', async () => {
+    const { applyEv, newTurn } = await import('../web/src/events.js');
+    const t = applyEv(applyEv(newTurn('shop'), { type: 'shopask', spec }), { type: 'answer', text: SHOP_ASK });
+    expect(t.shopAsk).toEqual(spec);
+    expect(t.answer).toBe(SHOP_ASK);
+    expect(applyEv(newTurn('x'), { type: 'shopask', spec: 'nope' }).shopAsk).toBeUndefined();
   });
 });

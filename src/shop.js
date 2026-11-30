@@ -14,7 +14,14 @@ export const MAX_COLLECTIONS = 12;
 export const PREVIEW_NOTICE = 'Preview: not connected to a Thor store. Prices and checkout appear once your store is connected.';
 
 // What the model is told, added to its instructions after SITE_HELP.
-export const SHOP_HELP = `- To make a shop or an online store (a catalog with collections, product pages, a cart and checkout: the user says shop, store, e-commerce or "sell things"), send ONE "shop" action. It is not a "site": a "site" is a one-page website that only shows things. Send words only: {"shop": {"name": "<shop name>", "tagline": "<one line>", "look": "<cinematic|editorial>", "accent": "<flisk|graphite|midnight|forest>", "collections": [{"name": "<collection name>", "blurb": "<one sentence>"}]}} with 2 to 8 collections. Never send products, prices, stock, images, links or contact details: chat draws the pages and the prices come from the user's own Thor store. The shop starts as a preview with placeholder tiles, no prices and checkout switched off; say that plainly after you send the link, and never promise a price or an order.`;
+export const SHOP_HELP = `- To make a shop or an online store (a catalog with collections, product pages, a cart and checkout: the user says shop, store, e-commerce or "sell things"), send ONE "shop" action. It is not a "site": a "site" is a one-page website that only shows things. Send words only: {"shop": {"name": "<shop name>", "tagline": "<one line>", "look": "<cinematic|editorial>", "accent": "<flisk|graphite|midnight|forest>", "collections": [{"name": "<collection name>", "blurb": "<one sentence>"}]}} with 2 to 8 collections. Never send products, prices, stock, images, links or contact details: chat draws the pages and the prices come from the user's own Thor store. Before the shop is built, chat itself asks the person whether they have a public Thor store to connect, or want a preview; you only send the action, never ask that yourself and never ask for a token. A shop with no store connected is a preview with placeholder tiles, no prices and checkout switched off; say that plainly after you send the link, and never promise a price or an order.`;
+
+// What chat asks, in plain words, before it builds a shop (the loop shows it with two buttons: connect now, or make a preview).
+export const SHOP_ASK = 'Do you have a public Thor Commerce store to connect? Connect it now, or I make a preview (no prices, checkout off). A Thor store has to exist first: npx create-thor-store sets one up, and it has a few steps in your browser. Never paste a token anywhere: only the public store ids are needed.';
+
+// True when the conversation already holds a shop link of this site (the person chose, or the shop exists): then a shop action is a
+// change to it and is built without asking again.
+export const hasShopLink = (history) => (Array.isArray(history) ? history : []).some((m) => /\/shop\/[a-f0-9]{16}(?![a-f0-9])/.test(String(m?.content ?? '')));
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const slugOf = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
