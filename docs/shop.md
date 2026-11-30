@@ -49,7 +49,15 @@ page can never be a shop and a `/shop/` page can never be a site. Sites cleanup 
 variables. It quotes search text, times out after 12 seconds, refuses redirects, caps an answer at 512 KB, drops `extensions`, reduces an
 error to one short message and never puts the grant in anything it returns. Credentials arrive only as the injected `conn`; nothing is read from the environment.
 
-Collections are the shop's own named collections matched by name to Thor's categories, because the Storefront schema exposes categories only.
+Collections are the shop's own named collections matched by name to Thor's categories, because the Storefront schema exposes categories only. The categories come from the `categories` field of a `ProductGrid` answer, not from the `categories_list` capability (`GET /categories`), which this shop does not call; it stays in `capabilities/commerce.json` because that file is a copy of the connectors repo. When no category matches, the collection page shows Thor's note ("No category in this store matches that collection yet.") instead of an unexplained empty list.
+
+A collection named without Latin letters or digits (Cyrillic, CJK) gets the generated slug `c<position>`; its name is kept for display.
+
+Who may set the store: the model sends words only. `cleanShop` ignores any `store` or `source` in model input, so a model-made shop is always a preview. Only `loadShop` reads back stored store ids (`{ trusted: true }`), and when a shop is live the grant answer `commerceConn({ login, spec })` is the only source of store ids: `spec.store` is never merged in. A real `commerceConn` must return a grant that belongs to `login`, the shop's owner, and must not look one up from `spec.store`; the grant is spent on behalf of every anonymous visitor, so it must never be someone else's.
+
+## Behaviour change: shop requests are previews
+
+The prompt no longer sends "a shop" to the Flisk app path (a real app with its own API). Every shop request now goes to the `shop` action, which makes a preview with placeholder tiles, no prices and checkout off, until login can hand out a Thor store grant. Until then chat cannot make a shop that sells anything. Say so plainly to the user.
 
 ## Checkout
 
@@ -80,6 +88,9 @@ allow list must change together; the sync script and tests pin only the first tw
 ## Not built
 
 - Login's `commerce-storefront` connect and `/commerce/` proxy.
+- A real `commerceConn` (a grant that belongs to the shop's owner). Until it exists, shop requests no longer reach the app path and only make previews.
+- The connect flow that sets a shop's `store` (nothing but the server may; the model cannot).
+- Assumption: a `ProductGrid` answer carries `categories`. If it does not, every collection page says the note and no products.
 - Thor cart read and line remove or update (thor-bff has none): the cart page shows only what `CartCreate` and `CartAddLine` answered.
 - Admin collections (they need the Admin key, which has no vault home).
 - A lasting shop on a custom domain, customer sign-in, a market switcher.
@@ -90,6 +101,7 @@ allow list must change together; the sync script and tests pin only the first tw
 - **Retention.** A shop is kept 7 days, like a site, and the newest two per login. That is a poor fit for a shop that should last.
 - **Storage.** Reusing the `sites` row (`html` holds JSON) is a stopgap. A column or table change on the shared D1 would need agreeing first; the row has no HTML-only constraint or size check in `schema.sql`.
 - **Categories vs collections.** See above.
+- **Shop requests are previews only.** 'a shop' was taken out of the app-path prompt rules. Restore it, or limit the shop action to requests that name Thor or a connected store, if a working but plain app shop matters more than the Thor preview.
 - **Numbers are proposals, not agreed:** `SHOPS_PER_LOGIN` = 2, `SHOP_QUOTA` = 600 store calls per visitor address per day (`src/limits.js`), at most 24 products shown per page (`MAX_PAGE_ITEMS`; Thor decides the page, because the reference grid operation takes no page-size variable), a 32 KB spec.
 - **Public or secret token.** Decides where the grant lives.
 - **Is a preview enough** for the owner to see a real shop? A product decision.

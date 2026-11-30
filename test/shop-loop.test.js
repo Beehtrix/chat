@@ -16,6 +16,12 @@ describe('parseAction', () => {
     expect(JSON.stringify(a.spec)).not.toMatch(/price|\$5/);
     expect(a.spec.collections[0].slug).toBe('candles');
   });
+  test('a store and source sent by the model never reach the spec', () => {
+    const a = parseAction('{"shop": {"name": "Hearth", "source": "thor", "store": {"slug": "x", "storeId": "y", "market": "eu"}}}');
+    expect(a.type).toBe('shop');
+    expect(a.spec.source).toBe('preview');
+    expect(a.spec.store).toBeUndefined();
+  });
   test('a shop without a name is a bad action with a hint', () => {
     const a = parseAction('{"shop": {"tagline": "x"}}');
     expect(a.type).toBe('bad');

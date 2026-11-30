@@ -25,15 +25,21 @@ const pick = (v, allowed, fallback) => {
 
 // The model's words, cleaned and cut to size. null when there is no name. Every other field the model sent (a price, a stock level,
 // a sku, a currency, a checkoutUrl, an image or any url) is dropped here, because only the fields below are ever copied.
-export function cleanShop(raw, maxBytes = MAX_SHOP_BYTES) {
+// By default this is the model's input and it never reads raw.store or raw.source: a model-sent shop is always a preview. Only the
+// server, reading back a spec it stored itself (loadShop), passes { trusted: true } to keep the store ids the connect flow set.
+export function cleanShop(raw, maxBytes = MAX_SHOP_BYTES, { trusted = false } = {}) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const name = str(raw.name ?? raw.title, 80);
   if (!name) return null;
   const seen = new Set();
-  const collections = (Array.isArray(raw.collections) ? raw.collections : []).slice(0, MAX_COLLECTIONS * 2).map((c) => {
+  const collections = (Array.isArray(raw.collections) ? raw.collections : []).slice(0, MAX_COLLECTIONS * 2).map((c, i) => {
     const n = str(typeof c === 'string' ? c : c?.name ?? c?.title, 60);
-    const slug = slugOf(n);
-    if (!n || !slug || seen.has(slug)) return null;
+    if (!n) return null;
+    // A name with no Latin letters or digits (Cyrillic, CJK) has no ASCII slug: it gets c<position> so the collection is kept.
+    const base = slugOf(n);
+    let slug = base;
+    if (!slug) { let k = i + 1; while (seen.has(`c${k}`)) k++; slug = `c${k}`; }
+    if (seen.has(slug)) return null;
     seen.add(slug);
     return { name: n, slug, blurb: str(c?.blurb ?? c?.text, 200) };
   }).filter(Boolean).slice(0, MAX_COLLECTIONS);
@@ -45,8 +51,8 @@ export function cleanShop(raw, maxBytes = MAX_SHOP_BYTES) {
     collections,
     source: 'preview',
   };
-  // Opaque ids of the store, which come from the connect flow and never from a person typing in chat. Both slug and storeId are needed.
-  const st = raw.store;
+  // Opaque ids of the store, which come from the connect flow and never from a person typing in chat or from the model (only when trusted). Both slug and storeId are needed.
+  const st = trusted ? raw.store : null;
   if (st && typeof st === 'object') {
     const store = {};
     for (const k of ['slug', 'storeId', 'channelId', 'market', 'currency']) if (typeof st[k] === 'string' && ID.test(st[k])) store[k] = st[k];
@@ -178,7 +184,7 @@ function tiles(base, products) {
 export function renderShopPage(spec, route, data = {}) {
   const live = data.live === true;
   const base = `/shop/${route.id}`;
-  const market = spec.store?.market || '';
+  const market = data.market ?? spec.store?.market ?? '';
   const cols = data.collections || spec.collections || [];
   const col = route.slug ? cols.find((c) => c.slug === route.slug) : null;
   let title = spec.name;
@@ -193,7 +199,7 @@ ${cols.length ? `<h2 class="sh2">Collections</h2><div class="cols">${cols.map((c
 <h2 class="sh2">${live ? 'Products' : 'Sample tiles'}</h2>${tiles(base, data.products)}${pager(base, '', data.pageInfo, data.after)}`;
   } else if (route.page === 'collection') {
     title = `${col?.name || 'Collection'} · ${spec.name}`;
-    body = `${crumbs(esc(col?.name || 'Collection'))}${banner}${err}<h1 class="sh1">${esc(col?.name || 'Collection')}</h1>${col?.blurb ? `<p class="lead2">${esc(col.blurb)}</p>` : ''}${tiles(base, data.products)}${pager(base, `/collections/${esc(route.slug)}`, data.pageInfo, data.after)}`;
+    body = `${crumbs(esc(col?.name || 'Collection'))}${banner}${err}<h1 class="sh1">${esc(col?.name || 'Collection')}</h1>${col?.blurb ? `<p class="lead2">${esc(col.blurb)}</p>` : ''}${data.note ? `<p class="banner">${esc(clip(data.note, 200))}</p>` : ''}${tiles(base, data.products)}${pager(base, `/collections/${esc(route.slug)}`, data.pageInfo, data.after)}`;
   } else if (route.page === 'product') {
     const p = data.product;
     if (!p) {

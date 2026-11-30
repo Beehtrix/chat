@@ -124,3 +124,10 @@ describe('the cart script and CSP', () => {
     expect(csp).not.toMatch(/script-src[^;]*unsafe-inline/);
   });
 });
+
+describe('collection note', () => {
+  test('shows the source note on a collection page', () => {
+    const html = renderShopPage(spec, { id: 'a1b2c3d4e5f60718', page: 'collection', slug: 'candles' }, { live: true, products: [], note: 'No category in this store matches that collection yet.' });
+    expect(html).toContain('No category in this store matches that collection yet.');
+  });
+});

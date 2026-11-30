@@ -35,14 +35,27 @@ describe('cleanShop', () => {
     expect(cleanShop({ name: 'S', collections: [{ name: 'A', blurb: 'x'.repeat(150) }] }, 100)).toBeNull();
     expect(cleanShop({ name: 'S' }, 100)).not.toBeNull();
   });
-  test('accepts a store only as opaque ids and only the thor source with one', () => {
+  test('a model-sent store and source are ignored: the shop is a preview with no store', () => {
     const store = { slug: 'hearth', storeId: 'st_1', channelId: 'web', market: 'eu', currency: 'EUR' };
-    expect(cleanShop({ name: 'S', source: 'thor', store })).toMatchObject({ source: 'thor', store });
-    expect(cleanShop({ name: 'S', source: 'thor' })).toMatchObject({ source: 'preview' });
-    const odd = cleanShop({ name: 'S', source: 'thor', store: { slug: 'a b', storeId: 'x', market: 'https://evil', channelId: 'ok' } });
+    const s = cleanShop({ name: 'S', source: 'thor', store });
+    expect(s.source).toBe('preview');
+    expect(s.store).toBeUndefined();
+  });
+  test('keeps collections named in Cyrillic or CJK with a generated slug', () => {
+    const s = cleanShop({ name: 'A', collections: [{ name: 'Привіт' }, { name: '日本' }, { name: 'Candles' }, { name: 'Shirts' }] });
+    expect(s.collections.map((c) => c.name)).toEqual(['Привіт', '日本', 'Candles', 'Shirts']);
+    const slugs = s.collections.map((c) => c.slug);
+    expect(new Set(slugs).size).toBe(4);
+    for (const slug of slugs) expect(shopRoute(`/shop/a1b2c3d4e5f60718/collections/${slug}`)).toMatchObject({ page: 'collection', slug });
+  });
+  test('accepts a store only as opaque ids and only the thor source with one (trusted, server side)', () => {
+    const store = { slug: 'hearth', storeId: 'st_1', channelId: 'web', market: 'eu', currency: 'EUR' };
+    expect(cleanShop({ name: 'S', source: 'thor', store }, undefined, { trusted: true })).toMatchObject({ source: 'thor', store });
+    expect(cleanShop({ name: 'S', source: 'thor' }, undefined, { trusted: true })).toMatchObject({ source: 'preview' });
+    const odd = cleanShop({ name: 'S', source: 'thor', store: { slug: 'a b', storeId: 'x', market: 'https://evil', channelId: 'ok' } }, undefined, { trusted: true });
     expect(odd.store).toBeUndefined();
     expect(odd.source).toBe('preview');
-    expect(cleanShop({ name: 'S', store: { slug: 'a', storeId: 'b', market: 'https://evil', token: 'sk_live_1' } }).store).toEqual({ slug: 'a', storeId: 'b' });
+    expect(cleanShop({ name: 'S', store: { slug: 'a', storeId: 'b', market: 'https://evil', token: 'sk_live_1' } }, undefined, { trusted: true }).store).toEqual({ slug: 'a', storeId: 'b' });
   });
 });
 

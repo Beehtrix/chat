@@ -5,7 +5,7 @@
 // The shop is one row of the sites table with the id "shop-<id>", holding the spec as JSON, so there is no new table. A /s/ page can never
 // be a shop and a /shop/ page can never be a site: the ids differ, and each route reads only its own kind.
 import { overQuota } from './limits.js';
-import { cleanShop, renderShopPage, shopCsp, shopRoute } from './shop.js';
+import { MAX_SHOP_BYTES, cleanShop, renderShopPage, shopCsp, shopRoute } from './shop.js';
 import { previewSource, thorSource } from './shop-source.js';
 
 const SHOP_DAYS = 7; // open decision: a shop that lasts is a poor fit for 7 days, see docs/shop.md
@@ -17,19 +17,26 @@ const jsonOut = (status, body) => new Response(JSON.stringify(body), { status, h
 export async function loadShop(env, id, now = Date.now()) {
   const row = await env.DB.prepare('SELECT * FROM sites WHERE id = ?').bind(`shop-${id}`).first();
   if (!row || now - Date.parse(row.created) > SHOP_DAYS * 86400_000) return null;
-  try { return cleanShop(JSON.parse(row.html)); } catch { return null; }
+  // The row was written by publishShop from a model-cleaned spec or by the connect flow, so its store ids are kept here (and only here).
+  try {
+    const spec = cleanShop(JSON.parse(row.html), MAX_SHOP_BYTES, { trusted: true });
+    return spec ? { spec, login: row.login } : null;
+  } catch { return null; }
 }
 
-// commerceConn(spec, env) (the shop's spec, or { login } for the chat connector) answers the store grant { base, grant, store } for a Thor shop, or null. Nothing hands one out yet: login has no
+// commerceConn({ login, spec }, env) answers the store grant { base, grant, store } for a Thor shop, or null. The grant must belong to
+// `login`, the shop's owner (never be looked up from spec.store, which is only a hint), and `store` it returns is the only source of
+// store ids when the shop is live: spec.store is never merged in. Nothing hands one out yet: login has no
 // connect=commerce-storefront (docs/shop.md), so every shop is a preview.
 export async function handleShop(request, env, { fetchImpl = fetch, commerceConn = null, now = Date.now() } = {}) {
   const url = new URL(request.url);
   const route = shopRoute(url.pathname);
   if (!route) return null;
-  const spec = await loadShop(env, route.id, now);
-  if (!spec) return null;
-  const conn = spec.source === 'thor' && commerceConn ? await commerceConn(spec, env).catch(() => null) : null;
-  const source = conn ? thorSource({ fetchImpl, conn: { ...conn, store: { ...spec.store, ...conn.store } } }) : previewSource(spec);
+  const loaded = await loadShop(env, route.id, now);
+  if (!loaded) return null;
+  const { spec, login } = loaded;
+  const conn = spec.source === 'thor' && commerceConn ? await commerceConn({ login, spec }, env).catch(() => null) : null;
+  const source = conn?.store ? thorSource({ fetchImpl, conn }) : previewSource(spec);
   const visitor = async () => `ip-${[...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(request.headers.get('cf-connecting-ip') || 'unknown')))].slice(0, 8).map((b) => b.toString(16).padStart(2, '0')).join('')}`;
 
   if (route.page === 'api') {
@@ -56,7 +63,7 @@ export async function handleShop(request, env, { fetchImpl = fetch, commerceConn
   if (request.method !== 'GET') return null;
 
   const after = url.searchParams.get('after');
-  const data = { live: source.live, nonce: btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))) };
+  const data = { live: source.live, market: conn?.store?.market || '', nonce: btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))) };
   if (source.live && (await overQuota(env, 'shop', { anon: true, id: await visitor() }))) return new Response('<!doctype html><title>Shop busy</title><p>The shop is busy. Try again tomorrow.', { status: 429, headers: { ...HEADERS, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; frame-ancestors 'none'" } });
   let status = 200;
   if (route.page === 'home') {

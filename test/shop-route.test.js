@@ -9,7 +9,7 @@ const SCHEMA = readFileSync(new URL('../schema.sql', import.meta.url), 'utf8');
 const ORIGIN = 'https://chat.test';
 const mem = () => { const m = new Map(); return { match: async (k) => m.get(String(k.url || k))?.clone(), put: async (k, r) => { m.set(String(k.url || k), r); } }; };
 const mkEnv = () => ({ PUBLIC_ORIGIN: ORIGIN, SESSION_SECRET: 's', LIMIT_CACHE: mem(), DB: fakeD1(SCHEMA) });
-const spec = (extra = {}) => cleanShop({ name: 'Hearth', tagline: 'Warm things', collections: [{ name: 'Candles', blurb: 'Slow light' }, { name: 'Bowls' }], ...extra });
+const spec = (extra = {}) => cleanShop({ name: 'Hearth', tagline: 'Warm things', collections: [{ name: 'Candles', blurb: 'Slow light' }, { name: 'Bowls' }], ...extra }, undefined, { trusted: true }); // trusted: stands in for the connect flow
 const idOf = (url) => /\/shop\/([a-f0-9]{16})$/.exec(url)[1];
 const get = (env, path, opts = {}, init = {}) => handle(new Request(`${ORIGIN}${path}`, init), env, opts);
 const post = (env, path, body, opts = {}, headers = {}) => handle(new Request(`${ORIGIN}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) }), env, opts);
@@ -32,7 +32,7 @@ function thorFake() {
   };
   return { calls, fetchImpl };
 }
-const thorOpts = (f) => ({ fetchImpl: f.fetchImpl, commerceConn: async () => ({ base: 'https://login.test/commerce', grant: GRANT, store: {} }) });
+const thorOpts = (f) => ({ fetchImpl: f.fetchImpl, commerceConn: async (who) => (f.who = who, { base: 'https://login.test/commerce', grant: GRANT, store: { market: 'eu' } }) });
 const thorSpec = () => spec({ source: 'thor', store: { slug: 'hearth', storeId: 'st1', market: 'eu' } });
 
 describe('a preview shop', () => {
@@ -147,6 +147,23 @@ describe('walls between a shop and a site', () => {
 });
 
 describe('a Thor shop with a grant', () => {
+  test('commerceConn is asked for the owner, and its store, not the spec\'s, decides the market', async () => {
+    const env = mkEnv();
+    const f = thorFake();
+    const id = idOf((await publishShop(env, 'ada', spec({ source: 'thor', store: { slug: 'x', storeId: 'someone-elses', market: 'zz-evil' } }), ORIGIN)).url);
+    const html = await (await get(env, `/shop/${id}`, thorOpts(f))).text();
+    expect(f.who.login).toBe('ada');
+    expect(html).toContain('data-market="eu"');
+    expect(html).not.toContain('zz-evil');
+  });
+  test('no grant for the owner means a preview, whatever store the spec names', async () => {
+    const env = mkEnv();
+    const f = thorFake();
+    const id = idOf((await publishShop(env, 'ada', thorSpec(), ORIGIN)).url);
+    const html = await (await get(env, `/shop/${id}`, { fetchImpl: f.fetchImpl, commerceConn: async ({ login }) => (login === 'ada' ? null : { base: 'https://login.test/commerce', grant: GRANT, store: {} }) })).text();
+    expect(html).toContain('data-live="0"');
+    expect(f.calls).toHaveLength(0);
+  });
   test('pages read Thor live with the grant, prices are Thor\'s, nothing leaks', async () => {
     const env = mkEnv();
     const f = thorFake();
