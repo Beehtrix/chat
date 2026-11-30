@@ -2,9 +2,9 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { handle, publishShop } from '../src/index.js';
-import { cleanShop } from '../src/shop.js';
+import { cartScript, cleanShop } from '../src/shop.js';
 import { makeSession } from '../src/session.js';
-import { PROTECTED_NOTICE, publicThorSource } from '../src/shop-source.js';
+import { PROTECTED_NOTICE, publicThorSource, thorCheckoutUrl } from '../src/shop-source.js';
 import { fakeD1 } from './d1.js';
 
 const SCHEMA = readFileSync(new URL('../schema.sql', import.meta.url), 'utf8');
@@ -27,8 +27,8 @@ function thorFake(mode = 'ok') {
     const q = body.query;
     if (q.startsWith('query ProductGrid')) return Response.json({ data: { products: { nodes: [product], pageInfo: { hasNextPage: true, endCursor: 'cur1' } } } });
     if (q.startsWith('query ProductDetail')) return Response.json({ data: { product } });
-    if (q.startsWith('mutation StartCart')) return Response.json({ data: { cartCreate: { cart: { id: 'cart1', checkoutUrl: mode === 'http' ? 'http://co.test/c' : 'https://checkout.thor.test/c/cart1', state: 'OPEN', lineItemsQuantity: 0, total: money(0) }, errors: [] } } });
-    if (q.startsWith('mutation AddCartLines')) return Response.json({ data: { cartLineItemsAdd: { cart: { id: 'cart1', checkoutUrl: 'https://checkout.thor.test/c/cart1', state: 'OPEN', lineItemsQuantity: body.variables.input.lineItems[0].quantity, total: money(1500) }, errors: [] } } });
+    if (q.startsWith('mutation StartCart')) return Response.json({ data: { cartCreate: { cart: { id: 'cart1', checkoutUrl: mode === 'http' ? 'http://co.test/c' : 'https://checkout.thorcommerce.io/c/cart1', state: 'OPEN', lineItemsQuantity: 0, total: money(0) }, errors: [] } } });
+    if (q.startsWith('mutation AddCartLines')) return Response.json({ data: { cartLineItemsAdd: { cart: { id: 'cart1', checkoutUrl: 'https://checkout.thorcommerce.io/c/cart1', state: 'OPEN', lineItemsQuantity: body.variables.input.lineItems[0].quantity, total: money(1500) }, errors: [] } } });
     return Response.json({ errors: [{ message: 'unknown' }] });
   };
   return { calls, fetchImpl };
@@ -59,7 +59,7 @@ describe('an owner attaches a public store', () => {
     const detail = await (await get(env, `/shop/${id}/products/wax-candle`, f)).text();
     expect(detail).toContain('€15.00');
     const made = await (await post(env, `/shop/${id}/api/cart-create`, {}, f)).json();
-    expect(made.cart.checkoutUrl).toBe('https://checkout.thor.test/c/cart1');
+    expect(made.cart.checkoutUrl).toBe('https://checkout.thorcommerce.io/c/cart1');
     const added = await post(env, `/shop/${id}/api/cart-add-line`, { cartId: 'cart1', variantId: 'v1', quantity: 2 }, f);
     expect((await added.json()).cart.totalText).toBe('€15.00');
     expect(f.calls.length).toBeGreaterThan(3);
@@ -158,5 +158,85 @@ describe('publicThorSource', () => {
     expect(r.products[0].variants[0].available).toBe(false);
     expect(r.products[1].variants[0].available).toBe(false);
     expect(r.products[1].priceText).toBe('');
+  });
+});
+
+describe('review fixes', () => {
+  const src = (fetchImpl) => publicThorSource({ fetchImpl, store: STORE });
+  const j = (data) => async () => Response.json(data);
+
+  test('the cart badge counts cart.count when a public cart has no lines', () => {
+    const store = new Map([['flisk-shop:abc:DE-EUR:last', JSON.stringify({ id: 'c', lines: [], count: 3 })]]);
+    const el = { textContent: '' };
+    const root = { getAttribute: (k) => ({ 'data-shop': 'abc', 'data-market': 'DE-EUR', 'data-live': '1' })[k] };
+    const document = { getElementById: (i) => (i === 'shop-root' ? root : i === 'cart-count' ? el : null), addEventListener() {}, createElement: () => ({ appendChild() {} }) };
+    const window = { localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) } };
+    new Function('document', 'window', 'fetch', cartScript())(document, window, async () => ({}));
+    expect(el.textContent).toBe('3');
+  });
+  test('pagination: the after cursor is sent, hasNext and endCursor come back, a bad cursor is refused', async () => {
+    const f = thorFake();
+    const r = await src(f.fetchImpl).products({ after: 'abc123' });
+    expect(f.calls[0].body.variables.after).toBe('abc123');
+    expect(r.pageInfo).toEqual({ hasNext: true, endCursor: 'cur1' });
+    expect((await src(f.fetchImpl).products({ after: 'bad cursor!' })).error).toBeTruthy();
+    expect(f.calls.length).toBe(1);
+  });
+  test('a collection page carries the note; product detail sends slug and context', async () => {
+    const f = thorFake();
+    expect((await src(f.fetchImpl).products({ collection: 'candles' })).note).toMatch(/collections are not matched/);
+    expect((await src(f.fetchImpl).product('wax-candle')).product.handle).toBe('wax-candle');
+    expect(f.calls[1].body.variables).toMatchObject({ slug: 'wax-candle', storeId: 'st_1', priceChannelId: 'pc_1', currency: 'EUR', country: 'DE' });
+  });
+  test('failure modes: redirect, throw, 500, big body, big content-length, bad JSON, non-auth GraphQL error', async () => {
+    expect((await src(async () => new Response('', { status: 302 })).products({})).error).toMatch(/redirect/);
+    expect((await src(async () => { throw new Error('x'); }).products({})).error).toMatch(/did not answer/);
+    expect((await src(async () => new Response('x', { status: 500 })).products({})).error).toMatch(/500/);
+    expect((await src(async () => new Response('x'.repeat(600 * 1024))).products({})).error).toMatch(/too large/);
+    expect((await src(async () => new Response('{}', { headers: { 'content-length': String(600 * 1024) } })).products({})).error).toMatch(/too large/);
+    expect((await src(async () => new Response('not json')).products({})).error).toMatch(/could not be read/);
+    const r = await src(j({ errors: [{ message: 'Field boom' }] })).products({});
+    expect(r.error).toBe('Field boom');
+    expect(r.protected).toBeUndefined();
+  });
+  test('the request headers are exactly the fixed three, values included, on every path', async () => {
+    const f = thorFake();
+    const s = src(f.fetchImpl);
+    await s.products({}); await s.product('a'); await s.cartCreate(); await s.cartAddLine({ cartId: 'c', variantId: 'v', quantity: 1 });
+    expect(f.calls.length).toBe(4);
+    for (const c of f.calls) {
+      expect(c.url).toBe('https://api.thorcommerce.io/hearth-demo/storefront/graphql');
+      expect(c.init.headers).toEqual({ 'content-type': 'application/json', accept: 'application/json', 'user-agent': 'flisk-chat-shop' });
+    }
+  });
+  test('checkout is only Thor hosted: foreign host, lookalike and userinfo are dropped', () => {
+    expect(thorCheckoutUrl('https://checkout.thorcommerce.io/c/1')).toContain('thorcommerce.io');
+    expect(thorCheckoutUrl('https://thorcommerce.io/c')).toBeTruthy();
+    for (const u of ['https://evil.test/c', 'https://thorcommerce.io.evil.test/c', 'https://evilthorcommerce.io/c', 'https://u:p@checkout.thorcommerce.io/c', 'https://a@checkout.thorcommerce.io/c', 'http://checkout.thorcommerce.io/c', 'javascript:1']) expect(thorCheckoutUrl(u)).toBe('');
+  });
+  test('a foreign checkoutUrl from upstream gives a cart with no Checkout link', async () => {
+    const out = await src(j({ data: { cartCreate: { cart: { id: 'c1', checkoutUrl: 'https://evil.test/pay', state: 'OPEN', lineItemsQuantity: 0, total: money(0) }, errors: [] } } })).cartCreate();
+    expect(out.cart.checkoutUrl).toBe('');
+  });
+  test('the protected banner shows only the notice, not the contradictory connect promise', async () => {
+    const { env, id } = await liveShop();
+    const html = await (await get(env, `/shop/${id}`, thorFake('401'))).text();
+    expect(html).toContain(PROTECTED_NOTICE);
+    expect(html).not.toContain('appear once your store is connected');
+    expect(html).not.toContain('Not connected to a Thor store');
+  });
+  test('attaching a store needs GitHub sign-in: an anonymous session gets 403 and nothing is stored', async () => {
+    const env = mkEnv();
+    const id = idOf((await publishShop(env, 'anon-0123456789abcdef', cleanShop({ name: 'Hearth' }), ORIGIN)).url);
+    expect((await attach(env, 'anon-0123456789abcdef', id, STORE)).status).toBe(403);
+    const row = await env.DB.prepare('SELECT html FROM sites WHERE id = ?').bind(`shop-${id}`).first();
+    expect(JSON.parse(row.html).publicStore).toBeUndefined();
+  });
+  test('attaching a store is rate limited per owner', async () => {
+    const env = mkEnv();
+    const id = idOf((await publishShop(env, 'ada', cleanShop({ name: 'Hearth' }), ORIGIN)).url);
+    let last = 0;
+    for (let i = 0; i < 25; i++) last = (await attach(env, 'ada', id, STORE)).status;
+    expect(last).toBe(429);
   });
 });

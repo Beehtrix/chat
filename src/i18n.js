@@ -218,6 +218,8 @@ export const UK = {
   'not allowed': 'не дозволено',
   'the browser computer is turned off here': 'комп’ютер у браузері тут вимкнено',
   'pick one of the providers': 'оберіть одного з провайдерів',
+  'attaching a store needs GitHub sign-in': 'щоб підключити магазин, потрібен вхід через GitHub',
+  'store limit for today': 'ліміт підключень магазину на сьогодні вичерпано',
   'PR reviews need GitHub sign-in': 'Рев’ю PR потребують входу через GitHub',
   'pick an AI with your own key': 'оберіть ШІ зі своїм ключем',
   'the voice sent no audio': 'голос не надіслав звуку',

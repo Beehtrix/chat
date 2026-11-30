@@ -791,6 +791,8 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
 
     // The owner attaches a PUBLIC Thor store to one of their own shops (no token; a protected store stays a preview). Never from the model.
     if (path === '/api/shop-store') {
+      if (anon) return json(403, { error: 'attaching a store needs GitHub sign-in' });
+      if (await overQuota(env, 'shop-store', { anon, id: await who(login) })) return json(429, { error: 'store limit for today' });
       const body = await readJson(request);
       if (!body || typeof body !== 'object') return json(400, { error: 'send the store ids' });
       const r = await attachPublicStore(env, login, body.shop, body.store);

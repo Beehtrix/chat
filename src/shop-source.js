@@ -249,6 +249,15 @@ export function thorSource({ fetchImpl = fetch, conn } = {}) {
 
 // ---- Thor, public Storefront project (no token) ----
 export const THOR_HOST = 'https://api.thorcommerce.io';
+export const CHECKOUT_HOST = 'thorcommerce.io';
+// Only Thor's own hosted checkout: https, no userinfo, host thorcommerce.io or a subdomain of it. Anything else is dropped (no Checkout button).
+export function thorCheckoutUrl(u) {
+  try {
+    const x = new URL(String(u));
+    if (x.protocol !== 'https:' || x.username || x.password) return '';
+    return x.hostname === CHECKOUT_HOST || x.hostname.endsWith(`.${CHECKOUT_HOST}`) ? x.href : '';
+  } catch { return ''; }
+}
 export const PROTECTED_NOTICE = 'This store is protected; connecting protected stores is not available yet.';
 const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const MONEY = 'centAmount currencyCode fractionDigits';
@@ -318,7 +327,7 @@ export function publicThorSource({ fetchImpl = fetch, store } = {}) {
   const cartOut = (out, fail) => {
     if (!out || (Array.isArray(out.errors) && out.errors.length)) return { error: clip(out?.errors?.[0]?.message ?? fail, 120) };
     const c = out.cart;
-    const cart = c && idOk(c.id) ? { ...cartOf({ id: c.id, checkoutUrl: c.checkoutUrl, total: c.total, currency: c.total?.currencyCode }, false), lines: [], count: Number.isSafeInteger(c.lineItemsQuantity) ? c.lineItemsQuantity : 0 } : null;
+    const cart = c && idOk(c.id) ? { ...cartOf({ id: c.id, checkoutUrl: '', total: c.total, currency: c.total?.currencyCode }, false), checkoutUrl: thorCheckoutUrl(c.checkoutUrl), lines: [], count: Number.isSafeInteger(c.lineItemsQuantity) ? c.lineItemsQuantity : 0 } : null;
     return cart ? { cart } : { error: fail };
   };
   return {
