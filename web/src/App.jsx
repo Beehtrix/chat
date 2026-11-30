@@ -857,12 +857,11 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
                   {kind: 'computers', label: 'Choose computers', text: 'Pick which of your computers may run it.'},
                   {kind: 'model', label: 'Choose AI model', text: 'Flisk Wolf is free, or use your own key.'}]}><span><DropdownMenu
                   button={{label: 'More', variant: 'ghost', size: 'sm', isIconOnly: true, icon: <Icon icon={PlusIcon} size="sm" />}}
-                  isMenuOpen={plusOpen} onOpenChange={setPlusOpen} menuWidth={380} menuMaxHeight={640}
-                  header={<PlusHeader usage={plusUsage} named={!!BOOT.login && !BOOT.anon} onAsk={(t) => { setPlusOpen(false); setValue(t); setTimeout(focusComposer, 0); }} />}
-                  footer={<PlusFooter onDictate={() => { setPlusOpen(false); dictate(); }} onComputers={() => { setPlusOpen(false); setPcOpen(true); }} onModel={() => { setPlusOpen(false); setMdlOpen(true); }} />}
+                  isMenuOpen={plusOpen} onOpenChange={setPlusOpen} menuWidth={380} menuMaxHeight={640} presentation="adaptive"
+                  header={<PlusHeader usage={plusUsage} named={!!BOOT.login && !BOOT.anon} onAsk={(t) => { setPlusOpen(false); setValue(t); setTimeout(focusComposer, 0); }} onPick={(t) => { setPlusOpen(false); if (t.id === 'talk') setTalk(true); else if (t.id === 'computer') setPcOpen(true); else { setValue(t.ask); setTimeout(focusComposer, 0); } }} />}
+                  footer={<PlusFooter free={brandOf(sel.provider) === 'wolf'} onDictate={() => { setPlusOpen(false); dictate(); }} onComputers={() => { setPlusOpen(false); setPcOpen(true); }} onModel={() => { setPlusOpen(false); setMdlOpen(true); }} />}
                   items={[
                     {label: 'Attach files', description: 'Up to 3 files, 5 MB in all', icon: PaperClipIcon, endContent: kd(KEYS.attach, <Demo kind="attach" />), onClick: () => fileIn.current && fileIn.current.click()},
-                    {label: 'Voice talk', description: 'Talk out loud with the Flisk Oracle', icon: SpeakerWaveIcon, endContent: kd(KEYS.talk, <Demo kind="talk" />), onClick: () => setTalk(true)},
                     {label: 'Plugins', description: 'Edit photos and PDFs, and more: 52 plugins, 35 ready', icon: PhotoIcon, endContent: kd(KEYS.plugins), onClick: () => { setPlugTab('all'); setPlugOpen(true); }},
                     {label: 'Connectors', description: 'GitHub, Linear, web search, maps and more', icon: LinkIcon, onClick: () => { setPlugTab('connect'); setPlugOpen(true); }},
                   ]} /></span></Tip>

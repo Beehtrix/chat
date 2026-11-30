@@ -14,8 +14,8 @@ test('the page always sends ask: the Jev router decides, there is no mode picker
   expect(app).not.toMatch(/chat_mode\b/);
 });
 
-test('every extra control lives in the + menu: rows with a live demo, and a fixed icon footer', () => {
-  for (const kind of ['talk', 'attach']) expect(app).toContain(`<Demo kind="${kind}" />`);
+test('every extra control lives in the + menu: rows with a live demo, and a fixed icon footer; Voice talk sits with the counters', () => {
+  expect(app).toContain('<Demo kind="attach" />');
   // Dictate, Computers and AI model are the fixed footer; the Tip still explains all five with its scenes.
   expect(app).toContain('footer={<PlusFooter');
   for (const kind of ['dictate', 'talk', 'attach', 'computers', 'model']) expect(app).toContain(`{kind: '${kind}'`);
