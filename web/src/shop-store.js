@@ -59,6 +59,18 @@ export async function createShop(spec, store, fetchImpl = fetch) {
     return { error: j.error || 'The shop could not be made. Try again.' };
   } catch { return { error: 'Could not reach Chat. Check your connection and try again.' }; }
 }
+// What the whole chat (not only the last 6 messages the server sees) says about the shop: 'made' once an assistant message holds a
+// shop link of this site, 'asked' once the store question was put, else ''.
+export function shopStateOf(msgs, origin = '') {
+  let state = '';
+  for (const m of Array.isArray(msgs) ? msgs : []) {
+    if (!m || m.role !== 'assistant') continue;
+    const c = String(m.content || '');
+    if (/\/shop\/[a-f0-9]{16}(?![a-f0-9])/.test(c) && (!origin || c.includes(origin + '/shop/'))) return 'made';
+    if (/^No store yet\? Make a preview first/.test(c)) state = 'asked';
+  }
+  return state;
+}
 export const attachStore = (shop, store, fetchImpl) => sendStore({ shop, store }, fetchImpl);
 export const detachStore = (shop, fetchImpl) => sendStore({ shop, detach: true }, fetchImpl);
 export const storeStatus = (shop, fetchImpl) => sendStore({ shop, status: true }, fetchImpl);
@@ -71,7 +83,7 @@ export const MSG = {
   preview: 'Preview only: this shop shows sample products and cannot check out.',
   grant: 'This shop already has a store connection of its own. A public store you connect here is used instead of it.',
   checking: 'Checking what is connected…',
-  pending: 'Your shop is made when you connect the store, with your real products from the start.',
+  pending: 'Your shop is made now and uses this store if it is public. If the store is protected or an id is wrong, the shop shows the preview.',
 };
 
 // The dialog's state is one object, changed only through `reduce`, so it is the same in the page and in the tests.

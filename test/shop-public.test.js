@@ -371,11 +371,13 @@ describe('ask first: create the shop, already attached or as a preview', () => {
     expect(noSession.status).toBe(401);
     expect((await create(env, 'ada', { spec: SPEC }, { origin: 'https://evil.test' })).status).toBe(403);
   });
-  test('it shares the daily limit of store attaches', async () => {
+  test('only attaching a store counts toward the daily limit of store attaches; previews never use it up', async () => {
     const env = mkEnv();
+    for (let i = 0; i < 25; i++) expect((await create(env, 'ada', { spec: SPEC })).status).toBe(200);
     let last = 200;
-    for (let i = 0; i < 21 && last === 200; i++) last = (await create(env, 'ada', { spec: SPEC })).status;
+    for (let i = 0; i < 21 && last === 200; i++) last = (await create(env, 'ada', { spec: SPEC, store: STORE })).status;
     expect(last).toBe(429);
+    expect((await create(env, 'ada', { spec: SPEC })).status).toBe(200);
   });
   test('no token field exists anywhere in the ask-first flow', () => {
     const src = ['../web/src/shop-store.js', '../web/src/ShopStore.jsx', '../src/shop-route.js'].map((p) => readFileSync(new URL(p, import.meta.url), 'utf8')).join('\n');

@@ -27,7 +27,7 @@ import {FaviconsDialog} from './Favicons.jsx';
 import {parseIconCommand} from './favicons.js';
 import {HeicDialog} from './Heic.jsx';
 import {ShopStoreDialog} from './ShopStore.jsx';
-import {shopLinkOf, createShop} from './shop-store.js';
+import {shopLinkOf, createShop, shopStateOf} from './shop-store.js';
 import {parseHeicCommand, isConvertibleFile} from './heic.js';
 import {SignPdfDialog} from './SignPdf.jsx';
 import {parseSignPdfCommand} from './sign-pdf.js';
@@ -111,7 +111,8 @@ async function savePicture(src) {
 
 const copy = (u) => navigator.clipboard && navigator.clipboard.writeText(u).catch(() => {});
 
-function Answer({t, onAgain, onPick, onPreview, openUrl, onOpenChat, onQuote, onShopStore, onShopAsk, shopBusy}) {
+export function Answer({t, onAgain, onPick, onPreview, openUrl, onOpenChat, onQuote, onShopStore, onShopAsk, shopBusy}) {
+  const owner = !!BOOT.login && !BOOT.anon;
   const text = shownText(t);
   const links = t.link ? [t.link] : [];
   const pics = pictures(text);
@@ -134,8 +135,10 @@ function Answer({t, onAgain, onPick, onPreview, openUrl, onOpenChat, onQuote, on
         <Card><VStack gap={2}>
           <Text weight="semibold">{t.shopAsk.name}</Text>
           <HStack gap={2} wrap="wrap">
-            <Tip text="Use a public Thor store you already have. You type its ids, never a token."><Button label="Connect now" variant="primary" isDisabled={shopBusy} onClick={() => onShopAsk('connect')} /></Tip>
-            <Tip text="See the shop with sample products. No prices, checkout is off. You can connect a store later."><Button label="Make a preview" variant="secondary" isDisabled={shopBusy} onClick={() => onShopAsk('preview')} /></Tip>
+            {owner
+              ? <Tip text="Use a public Thor store you already have. You type its ids, never a token."><Button label="Connect now" variant="primary" isDisabled={shopBusy} onClick={() => onShopAsk('connect')} /></Tip>
+              : <Tip text="Connecting a store needs GitHub sign-in. A preview works without it."><Button label="Sign in to connect" variant="secondary" href={HERO_SIGNIN} /></Tip>}
+            <Tip text={owner ? 'See the shop with sample products. No prices, checkout is off. You can connect a store later.' : 'See the shop with sample products. No prices, checkout is off.'}><Button label="Make a preview" variant={owner ? 'secondary' : 'primary'} isDisabled={shopBusy} onClick={() => onShopAsk('preview')} /></Tip>
           </HStack>
         </VStack></Card>
       )}
@@ -146,7 +149,7 @@ function Answer({t, onAgain, onPick, onPreview, openUrl, onOpenChat, onQuote, on
         const shop = onShopStore && typeof location !== 'undefined' ? shopLinkOf(u, location.origin) : '';
         return (
           <Card key={u}><VStack gap={2}>
-            <HStack gap={2} align="center"><Badge label={shop ? 'Shop' : 'Live'} variant={shop ? 'neutral' : 'success'} /><Text type="supporting" color="secondary">{shop ? (t.shopMade === 'thor' ? 'Connected to your Thor store: products and prices come from Thor. If the store is protected or an id is wrong, you will see the preview.' : 'Sample products until a public Thor store is connected. Connecting works on your own shops only.') : page ? 'Kept 7 days. Download the page to keep it.' : t.kept && t.kept.days ? 'Kept ' + t.kept.days + ' days' : 'Real link'}</Text></HStack>
+            <HStack gap={2} align="center"><Badge label={shop ? 'Shop' : 'Live'} variant={shop ? 'neutral' : 'success'} /><Text type="supporting" color="secondary">{shop ? (t.shopMade === 'thor' ? 'Saved with your Thor store ids. Products and prices come from Thor if the store is public. If it is protected or an id is wrong, the shop shows the preview.' : 'Sample products until a public Thor store is connected. Connecting works on your own shops only.') : page ? 'Kept 7 days. Download the page to keep it.' : t.kept && t.kept.days ? 'Kept ' + t.kept.days + ' days' : 'Real link'}</Text></HStack>
             <Text weight="semibold" style={{wordBreak: 'break-all'}}>{u}</Text>
             <HStack gap={2} wrap="wrap">
               {page && onPreview && <Button label={openUrl === u ? 'Preview open' : 'Preview'} variant="primary" onClick={() => onPreview(u)} />}
@@ -440,10 +443,11 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
     const idx = opts.reuse ? -1 : turns.length;
     let t = newTurn(task);
     const put = (nt) => { t = nt; setTurns((all) => { const c = all.slice(); const i = opts.reuse ? c.length - 1 : idx; c[i] = {...c[i], task, files: sendFiles.map((f) => f.name), t}; return c; }); };
-    setTurns((all) => (opts.reuse ? all : [...all, {task, files: sendFiles.map((f) => f.name), t}]));
+    // A new message answers an open shop question by itself (typed 'preview', 'yes'): the old buttons go away.
+    setTurns((all) => (opts.reuse ? all : [...all.map((x) => (x.t && x.t.shopAsk ? {...x, t: {...x.t, shopAsk: null}} : x)), {task, files: sendFiles.map((f) => f.name), t}]));
     setLimit(null); setBusy(true);
     const ac = new AbortController(); ctl.current = ac;
-    const payload = {mode: m, pod: !!opts.pod, cat, task: opts.send || task, history: hist.current.slice(-6).map((x) => ({role: x.role, content: x.content})), lang: task.length > 3 ? lang(task) : '', memo: memo.current.text, ui: window.__LANG === 'uk' ? 'uk' : '', providers: picked, files: sendFiles, ai: aiBlock(), ...(opts.plugin ? {plugin: opts.plugin} : {})};
+    const payload = {mode: m, pod: !!opts.pod, cat, task: opts.send || task, history: hist.current.slice(-6).map((x) => ({role: x.role, content: x.content})), askShop: true, shopState: shopStateOf(hist.current, location.origin), lang: task.length > 3 ? lang(task) : '', memo: memo.current.text, ui: window.__LANG === 'uk' ? 'uk' : '', providers: picked, files: sendFiles, ai: aiBlock(), ...(opts.plugin ? {plugin: opts.plugin} : {})};
     if (opts.long && !opts.reuse) startLong(idx, payload);
     let res;
     try { res = await runTask(payload, (ev) => put(applyEv(t, ev)), ac.signal); }
@@ -480,7 +484,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   // page's own words), already attached to a public store, or as a preview. The link goes into the chat history so chat does not ask again.
   const shopMade = (turn, r) => {
     setShopMake(null);
-    setTurns((all) => all.map((x, i) => (i === turn ? {...x, t: {...x.t, shopAsk: null, link: r.url, shopMade: r.source}} : x)));
+    setTurns((all) => all.map((x, i) => (i === turn ? {...x, t: {...x.t, shopAsk: null, answer: '', link: r.url, shopMade: r.source}} : x)));
     hist.current.push({role: 'assistant', content: 'Your shop: ' + r.url});
     persist(chatId); roll();
   };
