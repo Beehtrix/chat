@@ -27,19 +27,21 @@ export async function loadShop(env, id, now = Date.now()) {
 // The owner-scoped way to attach a PUBLIC Thor store (POST /api/shop-store, src/index.js, which has already checked the session and the
 // origin). Only the row's own login may do it; the model, the loop and visitors have no path here. The ids are validated (cleanPublicStore)
 // and written into the stored spec; the shop's 7 days are not extended. No token is asked for or kept.
-export async function attachPublicStore(env, login, shopId, raw) {
+// With { detach: true } it removes the public store instead: the shop goes back to a preview (same owner check, same guards).
+export async function attachPublicStore(env, login, shopId, raw, { detach = false } = {}) {
   if (typeof shopId !== 'string' || !/^[a-f0-9]{16}$/.test(shopId)) return { status: 400, error: 'that is not a shop id' };
-  const store = cleanPublicStore(raw);
-  if (!store) return { status: 400, error: 'send the project slug, store id, price channel id, country (2 capitals) and currency (3 capitals)' };
+  const store = detach ? null : cleanPublicStore(raw);
+  if (!detach && !store) return { status: 400, error: 'send the project slug, store id, price channel id, country (2 capitals) and currency (3 capitals)' };
   const row = await env.DB.prepare('SELECT * FROM sites WHERE id = ? AND login = ?').bind(`shop-${shopId}`, login).first();
   if (!row) return { status: 404, error: 'no such shop of yours' };
   let spec;
   try { spec = JSON.parse(row.html); } catch { return { status: 404, error: 'no such shop of yours' }; }
-  const next = { ...spec, publicStore: store, source: 'thor' };
+  const { publicStore: _gone, ...rest } = spec;
+  const next = detach ? { ...rest, source: 'preview' } : { ...spec, publicStore: store, source: 'thor' };
   const clean = cleanShop(next, MAX_SHOP_BYTES, { trusted: true });
-  if (!clean?.publicStore) return { status: 400, error: 'that shop could not be saved' };
+  if (!clean || (detach ? clean.publicStore : !clean.publicStore)) return { status: 400, error: 'that shop could not be saved' };
   await env.DB.prepare('UPDATE sites SET html = ? WHERE id = ? AND login = ?').bind(JSON.stringify(clean), `shop-${shopId}`, login).run();
-  return { status: 200, ok: true, source: 'thor' };
+  return { status: 200, ok: true, source: clean.source };
 }
 
 // commerceConn({ login, spec }, env) answers the store grant { base, grant, store } for a Thor shop, or null. The grant must belong to

@@ -63,7 +63,9 @@ The prompt no longer sends "a shop" to the Flisk app path (a real app with its o
 
 A shop's owner can attach a Thor project whose Storefront API is public (no token). `publicThorSource` (`src/shop-source.js`) is the source.
 
-- **Attach:** `POST /api/shop-store` with `{ shop, store: { slug, storeId, priceChannelId, country, currency } }`. Same-origin, a session, GitHub sign-in (an anonymous session gets 403), the shop must belong to the caller (else 404), at most 20 attaches per owner per day (429). The ids are validated again by `cleanPublicStore` and on every call. The model and visitors cannot set it. There is no owner UI yet.
+- **Attach:** `POST /api/shop-store` with `{ shop, store: { slug, storeId, priceChannelId, country, currency } }`. Same-origin, a session, GitHub sign-in (an anonymous session gets 403), the shop must belong to the caller (else 404), at most 20 attaches per owner per day (429). The ids are validated again by `cleanPublicStore` and on every call. The model and visitors cannot set it.
+- **Detach:** the same route with `{ shop, detach: true }` removes `publicStore` and sets the source back to `preview` (same owner check, session, GitHub sign-in and daily limit; detaching a shop with no store is a no-op 200). `store: null` is not a detach (400), so a bad attach can never remove a store.
+- **Owner UI:** under a shop link in chat (signed-in or not) the "Connect a store" button opens a dialog (`web/src/ShopStore.jsx`, logic and validation in `web/src/shop-store.js`, which mirrors `cleanPublicStore`; the server checks again). Fields: project slug, store id, price channel id, country, currency; buttons Connect store and Disconnect store. It says plainly that only public Thor stores work, that protected stores are not supported and show the preview, and never to paste a token (there is no token field). An anonymous visitor sees that GitHub sign-in is needed. Server errors are shown as sent. Every string is in `src/i18n.js` (uk) and `src/i18n-ja.js` (ja); `test/shop-store-ui.test.js` checks them.
 - **Host and documents:** every call goes to `https://api.thorcommerce.io/<slug>/storefront/graphql`; the slug is the only part from the owner and is a strict `[a-z0-9-]` label. Four fixed documents only: `ProductGrid`, `ProductDetail`, `CartCreate`, `CartAddLine`. No token, cookie or authorization header is ever sent; redirects are refused, 12 s timeout, 512 KB cap.
 - **Protected store:** a 401/403 or an auth-looking GraphQL error means the project needs `X-Thor-Storefront-Token`. The shop then falls back to the preview with the notice "This store is protected; connecting protected stores is not available yet." (the banner shows that notice only) and the cart answers 409. Detection is a heuristic on the error text.
 - **Collections:** not matched to Thor categories. Every collection page shows the whole catalogue and says so with a note.
@@ -101,7 +103,7 @@ allow list must change together; the sync script and tests pin only the first tw
 
 - Login's `commerce-storefront` connect and `/commerce/` proxy.
 - A real `commerceConn` (a grant that belongs to the shop's owner). Until it exists, a shop sells only through a public store (below); otherwise it is a preview.
-- The connect flow that sets a shop's `store` (nothing but the server may; the model cannot). An owner UI for public stores (today only `POST /api/shop-store`).
+- The connect flow that sets a shop's `store` (nothing but the server may; the model cannot).
 - Assumption: a `ProductGrid` answer carries `categories`. If it does not, every collection page says the note and no products.
 - Thor cart read and line remove or update (thor-bff has none): the cart page shows only what `CartCreate` and `CartAddLine` answered.
 - Admin collections (they need the Admin key, which has no vault home).

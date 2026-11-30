@@ -136,6 +136,44 @@ describe('who may set the store', () => {
   });
 });
 
+describe('an owner detaches the public store', () => {
+  const detach = async (env, login, shop, extra = {}) => handle(new Request(`${ORIGIN}/api/shop-store`, { method: 'POST', headers: { cookie: await cookieOf(env, login), origin: ORIGIN, 'content-type': 'application/json' }, body: JSON.stringify({ shop, detach: true, ...extra }) }), env, {});
+  const rowOf = async (env, id) => JSON.parse((await env.DB.prepare('SELECT html FROM sites WHERE id = ?').bind(`shop-${id}`).first()).html);
+  test('detach removes publicStore, sets the source back to preview, and the shop answers 409 on the cart again', async () => {
+    const { env, id } = await liveShop();
+    expect((await rowOf(env, id)).publicStore).toEqual(STORE);
+    const r = await detach(env, 'ada', id);
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ ok: true, source: 'preview' });
+    const spec = await rowOf(env, id);
+    expect(spec.publicStore).toBeUndefined();
+    expect(spec.source).toBe('preview');
+    expect(spec.name).toBe('Hearth');
+    const f = thorFake();
+    expect((await post(env, `/shop/${id}/api/cart-create`, {}, f)).status).toBe(409);
+    expect(f.calls.length).toBe(0);
+    // it can be attached again, and detaching a shop with no store is fine
+    expect((await attach(env, 'ada', id, STORE)).status).toBe(200);
+    expect((await detach(env, 'ada', id)).status).toBe(200);
+    expect((await detach(env, 'ada', id)).status).toBe(200);
+  });
+  test('only the owner may detach; a store: null alone is not a detach; anonymous gets 403', async () => {
+    const { env, id } = await liveShop();
+    expect((await detach(env, 'eve', id)).status).toBe(404);
+    expect((await attach(env, 'ada', id, null)).status).toBe(400);
+    expect((await rowOf(env, id)).publicStore).toEqual(STORE);
+    expect((await detach(env, 'anon-0123456789abcdef', id)).status).toBe(403);
+    expect((await detach(env, 'ada', 'nothex')).status).toBe(400);
+    expect((await rowOf(env, id)).publicStore).toEqual(STORE);
+  });
+  test('detach counts against the same daily quota as attach', async () => {
+    const { env, id } = await liveShop();
+    let last = 0;
+    for (let i = 0; i < 25 && last !== 429; i++) last = (await detach(env, 'ada', id)).status;
+    expect(last).toBe(429);
+  });
+});
+
 describe('publicThorSource', () => {
   test('refuses a bad store or slug without calling out, and allows only its own documents', async () => {
     for (const slug of ['a/../b', 'Evil', 'x.y', 'a@b']) {

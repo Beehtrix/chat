@@ -795,7 +795,7 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
       if (await overQuota(env, 'shop-store', { anon, id: await who(login) })) return json(429, { error: 'store limit for today' });
       const body = await readJson(request);
       if (!body || typeof body !== 'object') return json(400, { error: 'send the store ids' });
-      const r = await attachPublicStore(env, login, body.shop, body.store);
+      const r = await attachPublicStore(env, login, body.shop, body.store, { detach: body.detach === true });
       return json(r.status, r.ok ? { ok: true, source: r.source } : { error: r.error });
     }
 
