@@ -70,7 +70,7 @@ export function PlusHeader({usage, named, onPick, onAsk}) {
         <Text type="supporting" color="secondary">{named ? 'Free plan · resets at midnight UTC' : 'Guest · sign in for more'}</Text>
       </HStack>
       {rows.length
-        ? <div style={{display: 'flex', flexWrap: 'wrap', gap: compact ? 8 : 0}}>{rows.map(([t, u]) => <Tile key={t.id} tile={t} u={u} compact={compact} onPick={onPick} />)}</div>
+        ? <div style={compact ? {display: 'flex', flexWrap: 'wrap', gap: 8} : {display: 'flex', flexDirection: 'column'}}>{rows.map(([t, u]) => <Tile key={t.id} tile={t} u={u} compact={compact} onPick={onPick} />)}</div>
         : <Text type="supporting" color="secondary" style={{padding: '0 4px'}}>{usage === null ? 'Checking what is left…' : 'Usage is not available right now.'}</Text>}
       <Text type="supporting" weight="semibold" color="secondary" style={{padding: '0 4px'}}>ASK IT TO</Text>
       <div style={{display: 'flex', flexWrap: 'wrap', gap: 6}}>
