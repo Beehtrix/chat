@@ -24,7 +24,8 @@ function thorFake(mode = 'ok') {
     const body = JSON.parse(init.body);
     calls.push({ url: String(url), init, body });
     if (mode === '401') return new Response('no', { status: 401 });
-    if (mode === 'gqlauth') return Response.json({ errors: [{ message: 'Storefront token required' }] });
+    if (mode === 'gqlother') return Response.json({ errors: [{ message: 'Store not found' }] });
+    if (mode === 'gqlauth') return Response.json({ errors: [{ message: 'Storefront access denied', extensions: { code: 'UNAUTHENTICATED' } }] });
     if (body.operationName === 'ProductGrid') return Response.json({ data: { products: { nodes: [product], pageInfo: { hasNextPage: true, endCursor: 'cur1' }, totalCount: 1 }, categories: { nodes: [{ id: 'c1', name: 'Candles' }] } } });
     if (body.operationName === 'ProductDetail' || body.operationName === 'ProductPrice') return Response.json({ data: { product } });
     if (body.operationName === 'CartCreate') return Response.json({ data: { cartCreate: { cart: cartOf(mode === 'http' ? 'http://co.test/c' : 'https://checkout.thorcommerce.io/c/cart1', 0, 0), errors: null } } });
@@ -73,6 +74,16 @@ describe('an owner attaches a public store', () => {
     const { env, id } = await liveShop();
     const out = await (await post(env, `/shop/${id}/api/cart-create`, {}, thorFake('http'))).json();
     expect(out.cart.checkoutUrl).toBe('');
+  });
+  test('a wrong id (any Thor error that is not auth) is NOT the preview: the shop stays live and shows an error line, cart on', async () => {
+    const { env, id } = await liveShop();
+    const res = await get(env, `/shop/${id}`, thorFake('gqlother'));
+    const html = await res.text();
+    expect(res.status).toBe(200);
+    expect(html).toContain('data-live="1"');
+    expect(html).toContain('The store could not resolve this request for its market.');
+    expect(html).not.toContain('This store is protected');
+    expect(html).not.toContain('Preview.');
   });
   test('a protected store (401, or an auth error in the body) falls back to the preview with the notice, cart off', async () => {
     for (const mode of ['401', 'gqlauth']) {
@@ -219,7 +230,7 @@ describe('publicThorSource', () => {
     const f = thorFake();
     const s = publicThorSource({ fetchImpl: f.fetchImpl, store: STORE });
     expect((await s.call('Evil', {})).error).toMatch(/not allowed/);
-    expect((await s.product('a b')).error).toBeTruthy();
+    expect((await s.product('a\nb')).error).toBeTruthy();
     expect((await s.cartAddLine({ cartId: 'c', variantId: 'v', quantity: 0 })).error).toBeTruthy();
     expect(f.calls.length).toBe(0);
   });
@@ -250,7 +261,7 @@ describe('review fixes', () => {
     const r = await src(f.fetchImpl).products({ after: 'abc123' });
     expect(f.calls[0].body.variables.after).toBe('abc123');
     expect(r.pageInfo).toEqual({ hasNext: true, endCursor: 'cur1' });
-    expect((await src(f.fetchImpl).products({ after: 'bad cursor!' })).error).toBeTruthy();
+    expect((await src(f.fetchImpl).products({ after: 'bad\ncursor' })).error).toBeTruthy();
     expect(f.calls.length).toBe(1);
   });
   test('a collection is matched to a Thor category by name and sent as category_id; product detail sends the id and context', async () => {

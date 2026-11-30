@@ -7,6 +7,7 @@
 // The pages share the two Flisk looks of src/sites.js (cinematic, editorial) and their inlined fonts. Unlike a /s/ page, a shop page
 // has one script (the cart), allowed by a nonce in its own CSP; see docs/shop.md.
 import { ACCENTS, LOOKS, cinematicCss, editorialCss, str } from './sites.js';
+import { cursorOk, idOk } from './shop-source.js';
 
 // Proposals, not agreed numbers: the spec is capped at 32 KB, and a shop has at most 12 collections.
 export const MAX_SHOP_BYTES = 32 * 1024;
@@ -99,7 +100,7 @@ export function cleanShop(raw, maxBytes = MAX_SHOP_BYTES, { trusted = false } = 
 
 // /shop/<16 hex>[/collections/<slug> | /products/<handle> | /cart | /api/<op>] -> { id, page, ... }, or null.
 // A product handle is Thor's own product id (opaque), so it keeps the characters an id may have.
-export const HANDLE = /^[A-Za-z0-9_.:~/-]{1,200}$/;
+export const HANDLE = { test: idOk };
 export function shopRoute(pathname) {
   const m = /^\/shop\/([a-f0-9]{16})(?:\/(.*))?$/.exec(String(pathname || '').replace(/\/+$/, ''));
   if (!m) return null;
@@ -262,6 +263,6 @@ ${cols.length ? `<h2 class="sh2">Collections</h2><div class="cols">${cols.map((c
 }
 
 function pager(base, path, pageInfo, after) {
-  if (!pageInfo?.hasNext || !pageInfo.endCursor || !/^[\w=+/.:~-]{1,512}$/.test(pageInfo.endCursor)) return '';
+  if (!pageInfo?.hasNext || !cursorOk(pageInfo.endCursor)) return '';
   return `<div class="pager"><span class="dim">${after ? 'More' : ''}</span><a class="nl" href="${base}${path}?after=${encodeURIComponent(pageInfo.endCursor)}">Next →</a></div>`;
 }

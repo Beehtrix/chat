@@ -21,8 +21,12 @@ export const MAX_RESPONSE_BYTES = 512 * 1024;
 export const MAX_PAGE_ITEMS = 24;
 export const OPERATIONS = ['ProductGrid', 'ProductDetail', 'ProductPrice', 'CartCreate', 'CartAddLine'];
 
-const ID = /^[A-Za-z0-9_.:~/-]{1,200}$/;
-const CURSOR = /^[\w=+/.:~-]{1,512}$/;
+// An id is any non-empty string of up to 200 characters and a cursor one of up to 500, with no control characters (the reference's zod
+// z.string().min(1).max(200) and .max(500)). Thor's ids and cursors are opaque (base64 with '=', JSON, '|'), so their characters are never
+// judged here: a stricter rule would silently drop a real product or a next page. Where an id goes into a URL path it is encodeURIComponent'ed.
+const NO_CONTROL = /^[^\u0000-\u001f\u007f]+$/;
+export const idOk = (v) => typeof v === 'string' && v.length >= 1 && v.length <= 200 && NO_CONTROL.test(v);
+export const cursorOk = (v) => typeof v === 'string' && v.length >= 1 && v.length <= 500 && NO_CONTROL.test(v);
 const clip = (s, n) => String(s ?? '').replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 const https = (u, allowHttp = false) => {
   try {
@@ -32,16 +36,47 @@ const https = (u, allowHttp = false) => {
     return '';
   }
 };
-// Thor's money is { centAmount, currencyCode, fractionDigits }. This only writes that number down for a person to read.
+// Thor's money is { centAmount, currencyCode, fractionDigits }. This only writes that number down for a person to read, with
+// fractionDigits as Thor gave it (0 to 20, Intl's own limit). Any other value gives '' (no price, so the product cannot be bought): a
+// wrong price is worse than none, so the digits are never guessed.
 export function moneyText(m) {
   if (!m || !Number.isSafeInteger(m.centAmount) || typeof m.currencyCode !== 'string') return '';
-  const digits = Number.isInteger(m.fractionDigits) && m.fractionDigits >= 0 && m.fractionDigits <= 4 ? m.fractionDigits : 2;
+  if (!Number.isInteger(m.fractionDigits) || m.fractionDigits < 0 || m.fractionDigits > 20) return '';
+  const digits = m.fractionDigits;
   const amount = m.centAmount / 10 ** digits;
   try {
     return new Intl.NumberFormat('en', { style: 'currency', currency: m.currencyCode, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(amount);
   } catch {
     return `${amount.toFixed(digits)} ${clip(m.currencyCode, 8)}`;
   }
+}
+
+// Reads an answer body but never more than MAX_RESPONSE_BYTES: the content-length is checked first, then the body is read in pieces and the
+// read is cancelled as soon as the cap is passed, so a chunked answer without a length cannot make the Worker buffer a huge body.
+// Answers { text } or { error }. Both Thor sources use it.
+export async function readCapped(res) {
+  const tooBig = { error: 'The store answer was too large.' };
+  if (Number(res.headers?.get?.('content-length') || 0) > MAX_RESPONSE_BYTES) return tooBig;
+  try {
+    if (!res.body || typeof res.body.getReader !== 'function') {
+      const text = await res.text();
+      return text.length > MAX_RESPONSE_BYTES ? tooBig : { text };
+    }
+    const reader = res.body.getReader();
+    const parts = [];
+    let size = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_RESPONSE_BYTES) { await reader.cancel().catch(() => {}); return tooBig; }
+      parts.push(value);
+    }
+    const all = new Uint8Array(size);
+    let at = 0;
+    for (const p of parts) { all.set(p, at); at += p.byteLength; }
+    return { text: new TextDecoder().decode(all) };
+  } catch { return { error: 'The store answer could not be read.' }; }
 }
 
 // ---- preview ----
@@ -70,7 +105,7 @@ export function previewSource(spec) {
 // price { value } availability { availableForSale availableQuantity } }, and a cart { id currency checkoutUrl subtotal total lineItems }.
 // A variant can be bought only with a price and availableForSale not false (the reference storefront's canAdd).
 function variantOf(v, allowHttp) {
-  if (!v || typeof v.id !== 'string' || !ID.test(v.id)) return null;
+  if (!v || typeof v.id !== 'string' || !idOk(v.id)) return null;
   const rule = v.quantityRule;
   const priceText = moneyText(v.price?.value);
   return {
@@ -87,10 +122,10 @@ function variantOf(v, allowHttp) {
 // The hero variant comes first, as in the reference (it opens the detail on heroVariant, else the first variant), so the price a tile shows
 // is the price the product page starts on.
 function productOf(p, allowHttp) {
-  if (!p || typeof p.id !== 'string' || !ID.test(p.id)) return null;
+  if (!p || !idOk(p.id)) return null;
   const hero = variantOf(p.heroVariant, allowHttp);
   const rest = (p.variants?.nodes || []).map((v) => variantOf(v, allowHttp)).filter(Boolean);
-  const variants = (hero ? [hero, ...rest.filter((v) => v.id !== hero.id)] : rest).slice(0, 50);
+  const variants = (hero ? [hero, ...rest.filter((v) => v.id !== hero.id)] : rest).slice(0, 100);
   const first = variants[0];
   return {
     id: p.id,
@@ -101,13 +136,13 @@ function productOf(p, allowHttp) {
     imageAlt: first?.imageAlt || '',
     priceText: first?.priceText || '',
     variants,
-    categories: (p.categories?.nodes || []).map((c) => ({ id: c.id, name: clip(c.name, 60) })).filter((c) => typeof c.id === 'string' && ID.test(c.id)),
+    categories: (p.categories?.nodes || []).map((c) => ({ id: c.id, name: clip(c.name, 60) })).filter((c) => idOk(c.id)),
   };
 }
 
 // The cart exactly as Thor answered it, only written down as text. checkout() decides which checkoutUrl may be kept ('' drops the button).
 function cartOf(c, allowHttp, checkout) {
-  if (!c || typeof c.id !== 'string' || !ID.test(c.id)) return null;
+  if (!c || !idOk(c.id)) return null;
   return {
     id: c.id,
     currency: clip(c.currency, 8),
@@ -126,7 +161,6 @@ function cartOf(c, allowHttp, checkout) {
   };
 }
 
-const idOk = (v) => typeof v === 'string' && ID.test(v);
 // The variables each operation accepts (the reference BFF's per-operation schemas, a little stricter on cursor and id characters).
 // Anything else is refused before a request is made. These are the caller's variables; thorVariables() turns them into Thor's.
 const VARIABLES = {
@@ -134,7 +168,7 @@ const VARIABLES = {
     const out = {};
     if (v.search !== undefined && v.search !== '') { if (typeof v.search !== 'string' || v.search.length > 200) return null; out.search = v.search; }
     if (v.categoryId !== undefined && v.categoryId !== '') { if (!idOk(v.categoryId)) return null; out.categoryId = v.categoryId; }
-    if (v.after !== undefined && v.after !== '') { if (typeof v.after !== 'string' || !CURSOR.test(v.after)) return null; out.after = v.after; }
+    if (v.after !== undefined && v.after !== '') { if (!cursorOk(v.after)) return null; out.after = v.after; }
     return out;
   },
   ProductDetail: (v) => (idOk(v.id) ? { id: v.id } : null),
@@ -170,7 +204,7 @@ function sourceOver(call, { allowHttp = false, checkout, redact = (s) => String(
   const grid = (r) => {
     const g = r.data?.products;
     const nodes = (g?.nodes || []).map((p) => productOf(p, allowHttp)).filter(Boolean).slice(0, MAX_PAGE_ITEMS);
-    const end = typeof g?.pageInfo?.endCursor === 'string' && CURSOR.test(g.pageInfo.endCursor) ? g.pageInfo.endCursor : null;
+    const end = cursorOk(g?.pageInfo?.endCursor) ? g.pageInfo.endCursor : null;
     return { products: nodes, pageInfo: { hasNext: g?.pageInfo?.hasNextPage === true && !!end, endCursor: end } };
   };
   const one = async (operation, id) => {
@@ -180,7 +214,8 @@ function sourceOver(call, { allowHttp = false, checkout, redact = (s) => String(
     return p ? { product: p } : { error: 'This product is no longer available.' };
   };
   const cartAnswer = (out, fail) => {
-    if (out?.errors?.length) return { error: clip(redact(out.errors[0]?.message ?? fail), 120) };
+    // Every error message, as the reference mutationCart does: each trimmed (a blank one becomes the fallback sentence) and joined with a space.
+    if (out?.errors?.length) return { error: clip(redact(out.errors.map((e) => (typeof e?.message === 'string' && e.message.trim()) || fail).join(' ')), 300) };
     const cart = cartOf(out?.cart, allowHttp, checkout);
     return cart ? { cart } : { error: fail };
   };
@@ -229,7 +264,7 @@ export function thorSource({ fetchImpl = fetch, conn } = {}) {
   const base = https(conn?.base).replace(/\/$/, '');
   const grant = typeof conn?.grant === 'string' ? conn.grant : '';
   const allowHttp = conn?.allowHttp === true;
-  const marketId = typeof conn?.store?.market === 'string' && ID.test(conn.store.market) ? conn.store.market : undefined;
+  const marketId = idOk(conn?.store?.market) ? conn.store.market : undefined;
   const noConn = { error: 'This shop is not connected to a store yet.' };
   const redact = (s) => (grant ? String(s).split(grant).join('') : String(s));
 
@@ -252,19 +287,17 @@ export function thorSource({ fetchImpl = fetch, conn } = {}) {
     }
     if (res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400)) return { error: 'The store answered with a redirect, which is refused.' };
     if (!res.ok) return { error: res.status === 401 || res.status === 403 ? 'The store connection was refused. Connect the store again.' : `The store could not answer just now (${res.status}).` };
-    const len = Number(res.headers?.get?.('content-length') || 0);
-    if (len > MAX_RESPONSE_BYTES) return { error: 'The store answer was too large.' };
-    let text = '';
-    try { text = await res.text(); } catch { return { error: 'The store answer could not be read.' }; }
-    if (text.length > MAX_RESPONSE_BYTES) return { error: 'The store answer was too large.' };
+    const body = await readCapped(res);
+    if (body.error) return { error: body.error };
     let j;
-    try { j = JSON.parse(text); } catch { return { error: 'The store answer could not be read.' }; }
+    try { j = JSON.parse(body.text); } catch { return { error: 'The store answer could not be read.' }; }
     const { extensions: _dropped, ...rest } = j && typeof j === 'object' ? j : {};
     if (rest.error) return { error: clip(redact(rest.error.message ?? 'The store could not complete this request.'), 120) };
     if (Array.isArray(rest.errors) && rest.errors.length) return { error: clip(redact(rest.errors[0]?.message ?? 'The store could not complete this request.'), 120) };
     return { data: rest.data ?? null };
   }
-  return { ...sourceOver(call, { allowHttp, redact }), call }; // call is exposed so a test can prove a disallowed operation is refused
+  // The grant path keeps the same checkout rule as the public path (https on thorcommerce.io); only a local dev grant (allowHttp) may keep a plain http link.
+  return { ...sourceOver(call, { allowHttp, checkout: allowHttp ? (u) => https(u, true) : thorCheckoutUrl, redact }), call }; // call is exposed so a test can prove a disallowed operation is refused
 }
 
 // ---- Thor's own Storefront API, same documents as the reference storefront ----
@@ -288,9 +321,9 @@ export const THOR_TOKEN_HEADER = 'x-thor-storefront-token';
 // Nothing in chat hands a token to publicThorSource (no UI, no storage); this is here so the one decision is the reference's.
 export const storefrontHeaders = (token) => (token ? { [THOR_TOKEN_HEADER]: token } : {});
 
-// The reference's thor:preflight (readConfig in thor-bff src/config.ts), for one store: the endpoint is the https Storefront URL for the
+// Modelled on the reference's thor:preflight (readConfig in thor-bff src/config.ts), for one store: the endpoint is the https Storefront URL for the
 // project slug, the store id, price channel, country and currency are all required, country is two capitals and currency three.
-// Codes are the reference's. { ok: true, endpoint, ctx } or { ok: false, code, message }.
+// Codes follow the reference's, plus _INVALID for a value that is present but malformed (chat is stricter on format). { ok: true, endpoint, ctx } or { ok: false, code, message }.
 export function thorPreflight(store) {
   const bad = (code, message) => ({ ok: false, code, message });
   if (!store || typeof store !== 'object') return bad('THOR_STOREFRONT_URL_REQUIRED', 'Set the Thor project slug.');
@@ -302,8 +335,10 @@ export function thorPreflight(store) {
     endpoint = u.toString();
   } catch { return bad('THOR_STOREFRONT_URL_INVALID', 'The Storefront URL must be an HTTPS GraphQL endpoint.'); }
   const id = /^[A-Za-z0-9_-]{1,64}$/;
-  if (typeof store.storeId !== 'string' || !id.test(store.storeId)) return bad('THOR_STORE_ID_REQUIRED', 'Set the Thor store id.');
-  if (typeof store.priceChannelId !== 'string' || !id.test(store.priceChannelId)) return bad('THOR_CHANNEL_REQUIRED', 'Set the Thor price channel id.');
+  if (typeof store.storeId !== 'string' || !store.storeId) return bad('THOR_STORE_ID_REQUIRED', 'Set the Thor store id.');
+  if (!id.test(store.storeId)) return bad('THOR_STORE_ID_INVALID', 'The store id may hold letters, digits, dashes and underscores only (up to 64).');
+  if (typeof store.priceChannelId !== 'string' || !store.priceChannelId) return bad('THOR_CHANNEL_REQUIRED', 'Set the Thor price channel id.');
+  if (!id.test(store.priceChannelId)) return bad('THOR_CHANNEL_INVALID', 'The price channel id may hold letters, digits, dashes and underscores only (up to 64).');
   if (typeof store.country !== 'string' || !/^[A-Z]{2}$/.test(store.country) || typeof store.currency !== 'string' || !/^[A-Z]{3}$/.test(store.currency)) return bad('THOR_CONTEXT_INVALID', 'The country must be two capital letters and the currency three.');
   return { ok: true, endpoint, ctx: { storeId: store.storeId, priceChannelId: store.priceChannelId, country: store.country, currency: store.currency } };
 }
@@ -315,7 +350,9 @@ export function publicThorSource({ fetchImpl = fetch, store, token = '' } = {}) 
   const off = { error: 'This shop is not connected to a store yet.' };
   const secret = typeof token === 'string' ? token : '';
   const redact = (s) => (secret ? String(s).split(secret).join('') : String(s));
-  const looksProtected = (errs) => errs.some((e) => /unauthori[sz]|unauthenticat|forbidden|token|protected|permission|access denied/i.test(`${e?.message ?? ''} ${e?.extensions?.code ?? ''}`));
+  // Only a machine-readable auth code counts (and HTTP 401/403 above). The error text is never read for words like "token" or "permission":
+  // an ordinary error such as "Invalid cursor token" is not a protected store.
+  const looksProtected = (errs) => errs.some((e) => /^(UNAUTHENTICATED|UNAUTHORI[SZ]ED|FORBIDDEN)$/i.test(String(e?.extensions?.code ?? '')));
 
   async function call(operation, variables) {
     if (!pre.ok) return off;
@@ -337,13 +374,10 @@ export function publicThorSource({ fetchImpl = fetch, store, token = '' } = {}) 
     if (res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400)) return { error: 'The store answered with a redirect, which is refused.' };
     if (res.status === 401 || res.status === 403) return { error: PROTECTED_NOTICE, protected: true };
     if (!res.ok) return { error: `The store could not answer just now (${res.status}).` };
-    if (Number(res.headers?.get?.('content-length') || 0) > MAX_RESPONSE_BYTES) return { error: 'The store answer was too large.' };
+    const body = await readCapped(res);
+    if (body.error) return { error: body.error };
     let j;
-    try {
-      const text = await res.text();
-      if (text.length > MAX_RESPONSE_BYTES) return { error: 'The store answer was too large.' };
-      j = JSON.parse(text);
-    } catch { return { error: 'The store answer could not be read.' }; }
+    try { j = JSON.parse(body.text); } catch { return { error: 'The store answer could not be read.' }; }
     if (!j || typeof j !== 'object' || Array.isArray(j)) return { error: 'The store answer could not be read.' };
     // Like the reference (requestThor): any GraphQL error fails the operation with one fixed sentence, and extensions never get through.
     if (Array.isArray(j.errors) && j.errors.length) return looksProtected(j.errors) ? { error: PROTECTED_NOTICE, protected: true } : { error: 'The store could not resolve this request for its market.' };

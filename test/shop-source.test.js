@@ -7,7 +7,7 @@ const GRANT = 'grant_SECRET_value_123';
 const money = (c, cur = 'EUR') => ({ centAmount: c, currencyCode: cur, fractionDigits: 2 });
 const variant = (id, c = 1250) => ({ id, name: `Var ${id}`, sku: 'SKU-HIDDEN', image: { src: 'https://img.test/a.png', altText: 'alt' }, price: { value: money(c) }, availability: { availableForSale: true, availableQuantity: 4 } });
 const product = (id) => ({ id, name: `Product ${id}`, slug: `p-${id}`, description: 'Nice', heroVariant: variant(`${id}v`), variants: { nodes: [variant(`${id}v`), variant(`${id}w`, 999)] }, categories: { nodes: [{ id: 'c1', name: 'Candles' }] } });
-const cart = (over = {}) => ({ id: 'cart1', currency: 'EUR', checkoutUrl: 'https://checkout.thor.test/c/cart1?x=1', total: money(2500), subtotal: money(2300), lineItems: { nodes: [{ id: 'l1', productName: 'Product 1', variantName: 'Var', quantity: 2, total: money(2500), unitPrice: { value: money(1250) }, variant: { image: { src: 'https://img.test/a.png' } } }] }, ...over });
+const cart = (over = {}) => ({ id: 'cart1', currency: 'EUR', checkoutUrl: 'https://checkout.thorcommerce.io/c/cart1?x=1', total: money(2500), subtotal: money(2300), lineItems: { nodes: [{ id: 'l1', productName: 'Product 1', variantName: 'Var', quantity: 2, total: money(2500), unitPrice: { value: money(1250) }, variant: { image: { src: 'https://img.test/a.png' } } }] }, ...over });
 
 function fake(handler) {
   const calls = [];
@@ -64,7 +64,7 @@ describe('thorSource', () => {
     expect(made.cart.id).toBe('cart1');
     const added = await s.cartAddLine({ cartId: 'cart1', variantId: '1v', quantity: 2 });
     expect(f.calls[1].body).toEqual({ operation: 'CartAddLine', variables: { cartId: 'cart1', variantId: '1v', quantity: 2 }, marketId: 'eu' });
-    expect(added.cart.checkoutUrl).toBe('https://checkout.thor.test/c/cart1?x=1');
+    expect(added.cart.checkoutUrl).toBe('https://checkout.thorcommerce.io/c/cart1?x=1');
     expect(added.cart.totalText).toBe('€25.00');
     expect(added.cart.subtotalText).toBe('€23.00');
     expect(added.cart.lines[0]).toMatchObject({ quantity: 2, totalText: '€25.00', unitPriceText: '€12.50' });
@@ -87,11 +87,11 @@ describe('thorSource', () => {
     const f = fake(() => ok({}));
     const s = src(f);
     for (const q of [0, -1, 10001, 1.5, '2', NaN, null]) expect(await s.cartAddLine({ cartId: 'c', variantId: 'v', quantity: q })).toEqual({ error: 'That request is not valid.' });
-    expect(await s.cartAddLine({ cartId: 'c d', variantId: 'v', quantity: 1 })).toEqual({ error: 'That request is not valid.' });
+    expect(await s.cartAddLine({ cartId: 'c\nd', variantId: 'v', quantity: 1 })).toEqual({ error: 'That request is not valid.' });
     expect(await s.cartAddLine({ cartId: 'c', variantId: '', quantity: 1 })).toEqual({ error: 'That request is not valid.' });
     expect(await s.call('ProductGrid', { search: 'x'.repeat(201) })).toEqual({ error: 'That request is not valid.' });
-    expect(await s.call('ProductGrid', { after: 'a b;' })).toEqual({ error: 'That request is not valid.' });
-    expect(await s.product('a b')).toEqual({ error: 'That request is not valid.' });
+    expect(await s.call('ProductGrid', { after: 'a\tb' })).toEqual({ error: 'That request is not valid.' });
+    expect(await s.product('a\u0000b')).toEqual({ error: 'That request is not valid.' });
     expect(f.calls).toHaveLength(0);
     expect((await s.cartAddLine({ cartId: 'c', variantId: 'v', quantity: 10000 })).error).not.toBe('That request is not valid.');
   });
