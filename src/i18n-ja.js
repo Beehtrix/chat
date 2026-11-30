@@ -267,7 +267,7 @@ export const JA = {
   'Use a public Thor store you already have. You type its ids, never a token.': 'すでにお持ちの公開Thorストアを使います。入力するのはIDだけで、トークンは入力しません。',
   'See the shop with sample products. No prices, checkout is off. You can connect a store later.': 'サンプル商品でショップを表示します。価格はなく、チェックアウトはオフです。ストアは後から接続できます。',
   'Saved with your Thor store ids. Products and prices come from Thor if the store is public. If it is protected or an id is wrong, the shop shows the preview.': 'ThorストアのIDを保存しました。ストアが公開されていれば、商品と価格はThorから取得されます。保護されている場合やIDが違う場合は、ショップにプレビューが表示されます。',
-  'A Thor store has to exist first: npx create-thor-store sets one up, with a few steps in your browser. Nobody should paste a token anywhere, here or in chat. Only the public store ids below are needed.': '先にThorストアが必要です。npx create-thor-storeで作成でき、ブラウザでの操作がいくつかあります。トークンはここでもチャットでも、誰もどこにも貼り付けないでください。必要なのは下の公開ストアIDだけです。',
+  'A Thor store has to exist first: npx create-thor-store sets one up, with a few steps in your browser. Nobody should paste a token anywhere, here or in chat. Only the public store ids below are needed.': '先にThorストアが必要です。npx create-thor-storeで作成でき、ブラウザでの操作がいくつかあります。トークンはここでもチャットでも、誰もどこにも貼り付けないでください。必要なのは下の公開ストアIDだけです。', // NOSONAR: UI text telling people NOT to paste a token, not a secret
   'Make my shop with this store': 'このストアでショップを作る',
   'Your shop is made now and uses this store if it is public. If the store is protected or an id is wrong, the shop shows the preview.': 'ショップはいま作成され、ストアが公開されていればそのストアを使います。保護されている場合やIDが違う場合は、ショップにプレビューが表示されます。',
   'The shop could not be made. Try again.': 'ショップを作成できませんでした。もう一度お試しください。',

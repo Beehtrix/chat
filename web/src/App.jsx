@@ -486,7 +486,7 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
     setShopMake(null);
     setTurns((all) => all.map((x, i) => (i === turn ? {...x, t: {...x.t, shopAsk: null, answer: '', link: r.url, shopMade: r.source}} : x)));
     hist.current.push({role: 'assistant', content: 'Your shop: ' + r.url});
-    persist(chatId); roll();
+    persist(chatId); void roll();
   };
   const shopAnswer = async (turn, spec, how) => {
     if (how === 'connect') { setShopMake({turn, spec}); return; }
