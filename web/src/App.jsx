@@ -27,7 +27,7 @@ import {FaviconsDialog} from './Favicons.jsx';
 import {parseIconCommand} from './favicons.js';
 import {HeicDialog} from './Heic.jsx';
 import {ShopStoreDialog} from './ShopStore.jsx';
-import {shopLinkOf, createShop, shopStateOf} from './shop-store.js';
+import {shopLinkOf, createShop, shopStateOf, findThorStore, savePendingShop, takePendingShop} from './shop-store.js';
 import {parseHeicCommand, isConvertibleFile} from './heic.js';
 import {SignPdfDialog} from './SignPdf.jsx';
 import {parseSignPdfCommand} from './sign-pdf.js';
@@ -136,9 +136,9 @@ export function Answer({t, onAgain, onPick, onPreview, openUrl, onOpenChat, onQu
           <Text weight="semibold">{t.shopAsk.name}</Text>
           <HStack gap={2} wrap="wrap">
             {owner
-              ? <Tip text="Use a public Thor store you already have. You type its ids, never a token."><Button label="Connect now" variant="primary" isDisabled={shopBusy} onClick={() => onShopAsk('connect')} /></Tip>
-              : <Tip text="Connecting a store needs GitHub sign-in. A preview works without it."><Button label="Sign in to connect" variant="secondary" href="/connect/thor/start" /></Tip>}
-            <Tip text={owner ? 'See the shop with sample products. No prices, checkout is off. You can connect a store later.' : 'See the shop with sample products. No prices, checkout is off.'}><Button label="Make a preview" variant={owner ? 'secondary' : 'primary'} isDisabled={shopBusy} onClick={() => onShopAsk('preview')} /></Tip>
+              ? <Tip text="Use your Thor store. You approve once on Thor; chat finds the store, nothing to type."><Button label="Connect with Thor" variant="primary" isDisabled={shopBusy} onClick={() => onShopAsk('connect')} /></Tip>
+              : <Tip text="You sign in and approve once on Thor; chat finds your store and makes the shop."><Button label="Connect with Thor" variant="primary" onClick={() => { savePendingShop(t.shopAsk); location.href = '/connect/thor/start'; }} /></Tip>}
+            <Tip text={owner ? 'See the shop with sample products. No prices, checkout is off. You can connect a store later.' : 'See the shop with sample products. No prices, checkout is off.'}><Button label="Make a preview" variant="secondary" isDisabled={shopBusy} onClick={() => onShopAsk('preview')} /></Tip>
           </HStack>
         </VStack></Card>
       )}
@@ -510,8 +510,39 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
     hist.current.push({role: 'assistant', content: 'Your shop: ' + r.url});
     persist(chatId); void roll();
   };
+  // Back from Thor (?connected=thor) with a shop waiting: find the store and make the shop, no card or ids needed.
+  useEffect(() => {
+    let q; try { q = new URLSearchParams(location.search); } catch (e) { return; }
+    if (q.get('connected') !== 'thor') return;
+    try { history.replaceState(null, '', location.pathname); } catch (e) { /* keep the address */ }
+    const spec = takePendingShop();
+    if (!spec) { setNotice('Thor is connected.'); return; }
+    (async () => {
+      setShopBusy(true);
+      setNotice('Thor is connected. Making your shop…');
+      const found = await findThorStore();
+      const r = found.store ? await createShop(spec, found.store) : { error: found.error || 'Thor could not be read just now.' };
+      setShopBusy(false);
+      if (r.ok) { setNotice('Your shop is ready: ' + r.url); setPanel(r.url); } else setNotice(r.error);
+    })().catch(() => setShopBusy(false));
+  }, []);
   const shopAnswer = async (turn, spec, how) => {
-    if (how === 'connect') { setShopMake({turn, spec}); return; }
+    if (how === 'connect') {
+      // No ids to type: chat reads the store through the owner's Thor sign-in. Not connected yet: go approve on Thor, come back, done.
+      setShopBusy(true);
+      const found = await findThorStore();
+      if (found.store) {
+        const r = await createShop(spec, found.store);
+        setShopBusy(false);
+        if (r.ok) shopMade(turn, r); else setNotice(r.error);
+        return;
+      }
+      setShopBusy(false);
+      if (found.connect) { savePendingShop(spec); location.href = '/connect/thor/start'; return; }
+      setNotice(found.error || 'Thor could not be read just now.');
+      setShopMake({turn, spec});
+      return;
+    }
     setShopBusy(true);
     const r = await createShop(spec, null);
     setShopBusy(false);

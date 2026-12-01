@@ -43,13 +43,13 @@ export async function thorDone(request, env, origin, now = Date.now()) {
 
 // GET /connect/thor/stores: what the signed-in person's Thor grant can see, read through login.flisk.si (which alone can open
 // the grant). Login refreshes an expired access token and hands back a new grant; chat stores it in place of the old one.
-export async function thorStores(env, login, fetchImpl = fetch) {
+export async function thorStores(env, login, fetchImpl = fetch, calls = [{ name: 'list_projects', arguments: {} }]) {
   const grant = await loadConnectorGrant(env, login, 'thor');
   if (!grant) return { status: 404, body: { error: 'no Thor store connected' } };
   const r = await fetchImpl(new URL('/thor/read', env.LOGIN_ORIGIN || 'https://login.flisk.si'), {
     method: 'POST',
     headers: { authorization: `Bearer ${grant}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ calls: [{ name: 'list_projects', arguments: {} }] }),
+    body: JSON.stringify({ calls }),
   }).catch(() => null);
   if (!r) return { status: 502, body: { error: 'login did not answer' } };
   if (r.status === 401) return { status: 401, body: { error: 'Thor asks to connect again' } };

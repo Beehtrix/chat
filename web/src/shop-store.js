@@ -140,3 +140,27 @@ export async function create({ spec, state, dispatch, onCreated, fetchImpl }) {
   if (r.ok) { dispatch({ type: 'reset' }); if (onCreated) onCreated(r); } else dispatch({ type: 'failed', error: r.error });
   return r;
 }
+
+// The owner's own Thor store, found by chat through their Thor sign-in: { store } | { connect: true } | { error }.
+export async function findThorStore(fetchImpl = fetch) {
+  try {
+    const res = await fetchImpl('/api/thor-store', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    const j = await res.json().catch(() => ({}));
+    if (res.status === 401) return { connect: true };
+    return j && typeof j === 'object' ? j : { error: 'Thor could not be read just now.' };
+  } catch { return { error: 'Could not reach Chat. Check your connection and try again.' }; }
+}
+
+// A shop waiting for the Thor sign-in to finish: kept in this browser across the trip to Thor and back (one hour at most).
+const PENDING = 'flisk_shop_pending';
+export function savePendingShop(spec, storage = globalThis.localStorage) {
+  try { storage.setItem(PENDING, JSON.stringify({ spec, at: Date.now() })); } catch { /* private mode: the shop is made from the card again */ }
+}
+export function takePendingShop(storage = globalThis.localStorage, now = Date.now()) {
+  try {
+    const raw = storage.getItem(PENDING);
+    storage.removeItem(PENDING);
+    const p = JSON.parse(raw || 'null');
+    return p && p.spec && now - p.at < 3600000 ? p.spec : null;
+  } catch { return null; }
+}

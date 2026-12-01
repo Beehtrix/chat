@@ -239,12 +239,10 @@ describe('words', () => {
     for (const m of jsx.matchAll(/<(?:Heading|Text)[^>]*>([^<{]+)<\/(?:Heading|Text)>/g)) strings.add(m[1].trim());
     for (const m of jsx.matchAll(/<>([^<{]+)<b>/g)) strings.add(m[1].trim());
     // the ask-first card and the shop-link card in App.jsx: buttons, tips and texts
-    for (const m of read('../web/src/App.jsx').matchAll(/<Tip text="((?:Use a public Thor|See the shop with sample)[^"]*)"/g)) strings.add(m[1]);
-    strings.add('Connect now');
+    for (const m of read('../web/src/App.jsx').matchAll(/<Tip text="((?:Use your Thor|You sign in and approve|See the shop with sample)[^"]*)"/g)) strings.add(m[1]);
+    strings.add('Connect with Thor');
     strings.add('Make a preview');
     strings.add('Saved with your Thor store ids. Products and prices come from Thor if the store is public. A protected store shows the preview; a wrong id shows an error instead of products.');
-    strings.add('Sign in to connect');
-    strings.add('Connecting a store needs GitHub sign-in. A preview works without it.');
     strings.add('See the shop with sample products. No prices, checkout is off.');
     strings.add(MSG.pending);
     strings.add(SHOP_ASK);
@@ -326,13 +324,13 @@ describe('ask first: the dialog makes the shop already attached', () => {
     BOOT.login = 'ada'; BOOT.anon = false;
     try {
       const owner = draw(asked);
-      expect(owner).toContain('Connect now');
+      expect(owner).toContain('Connect with Thor');
       expect(owner).toContain('Make a preview');
       expect(read('../web/src/App.jsx')).toContain("owner ? 'See the shop with sample products. No prices, checkout is off. You can connect a store later.' : 'See the shop with sample products. No prices, checkout is off.'");
       BOOT.anon = true;
       const guest = draw(asked);
-      expect(guest).toContain('Sign in to connect');
-      expect(guest).not.toContain('Connect now');
+      expect(guest).toContain('Connect with Thor');
+      expect(read('../web/src/App.jsx')).toContain("savePendingShop(t.shopAsk); location.href = '/connect/thor/start'");
       expect(guest).toContain('Make a preview');
       BOOT.anon = false;
       // what shopMade in App.jsx sets: the question is gone, the link card stays

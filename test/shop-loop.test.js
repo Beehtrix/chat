@@ -62,12 +62,12 @@ describe('ask first', () => {
     expect(JSON.stringify(ask.spec)).not.toMatch(/price|thor"|store/);
     expect(events.some((e) => e.type === 'shop')).toBe(false);
   });
-  test('the question leads with the preview, says what Thor and a public store are, that protected stores are unsupported, and never a token', () => {
+  test('the question leads with the preview, says connecting is one approval on Thor with nothing to type, and never a token', () => {
     expect(SHOP_ASK).toMatch(/^No store yet\? Make a preview first/);
-    expect(SHOP_ASK).toContain('Thor is the shop service');
-    expect(SHOP_ASK).toContain('protected stores are not supported');
+    expect(SHOP_ASK).toContain('you approve once on Thor');
+    expect(SHOP_ASK).toContain('Nothing to type, no token.');
     expect(SHOP_ASK).not.toContain('npx');
-    expect(SHOP_ASK).toMatch(/Never paste a token/);
+    expect(SHOP_ASK).not.toMatch(/store ids/);
     expect(SHOP_ASKED.test(SHOP_ASK)).toBe(true);
     expect(SHOP_HELP).toMatch(/never ask for a token/);
   });

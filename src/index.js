@@ -42,6 +42,7 @@ export * from './voice.js';
 import { runEvents, sendTrace } from './trace.js';
 import { SHOPS_PER_LOGIN, usageOf, answeredModel, freeModelOpts, limitOf, overBurstLimit, overDailyLimit, overQuota, refundQuota, taskLimitBody } from './limits.js';
 import { thorDone, thorStart, thorStores } from './connect-thor.js';
+import { discoverThorStore } from './thor-discover.js';
 import { forgetAllConnectorGrants } from './connector-grants.js';
 export * from './limits.js';
 
@@ -563,7 +564,10 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
   if (request.method === 'GET' && path === '/connect/thor/stores') {
     const who = await readSession(env, request);
     if (!who) return new Response(JSON.stringify({ error: 'sign in first' }), { status: 401, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
-    const r = await thorStores(env, who.login);
+    // ?call={"name":..,"arguments":{..}} runs one other read (login allows only read tools).
+    let calls;
+    try { const c = JSON.parse(url.searchParams.get('call') || 'null'); if (c && typeof c.name === 'string') calls = [{ name: c.name, arguments: c.arguments || {} }]; } catch { /* default read */ }
+    const r = await thorStores(env, who.login, fetch, calls);
     return new Response(JSON.stringify(r.body), { status: r.status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
   }
   if (request.method === 'GET' && path === '/auth/start') {
@@ -816,6 +820,13 @@ async function handleRequest(request, env = {}, { fetchImpl = fetch, waitUntil =
       if (!status && (await overQuota(env, 'shop-store', { anon, id: await who(login) }))) return json(429, { error: 'store limit for today' });
       const r = await attachPublicStore(env, login, body.shop, body.store, { detach: body.detach === true, status });
       return json(r.status, r.ok ? { ok: true, source: r.source, changed: r.changed, grant: r.grant, store: r.store } : { error: r.error });
+    }
+
+    // The signed-in owner's own Thor store, found through their Thor grant: no ids typed. { store } or { connect: true } or { error }.
+    if (path === '/api/thor-store') {
+      if (anon) return json(403, { error: 'connecting a store needs GitHub sign-in' });
+      const found = await discoverThorStore(env, login, fetchImpl).catch(() => ({ error: 'Thor could not be read just now.' }));
+      return json(200, found);
     }
 
     // "Ask first": the owner answered chat's question about a Thor store. Creates the shop in one step, already attached when a public
