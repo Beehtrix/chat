@@ -9,7 +9,7 @@ const ALLOWED_PART = /^(?:0|0px|50%|var\(--radius\)|inherit)$/;
 const TOKEN_FILE = 'src/page.js';
 
 // web/ is the Astryx front end (rounded by design); its built output is checked in as src/app.generated.js.
-const SKIP_DIRS = new Set(['.git', 'node_modules', 'web']);
+const SKIP_DIRS = new Set(['.git', 'node_modules', 'web', '.assets']);
 // src/app.generated.js is the built Astryx bundle (Meta's design system, rounded by design); the rule still guards our own source.
 const SKIP_FILES = new Set(['assets/css/bootstrap.purged.min.css', 'src/app.generated.js', 'src\\app.generated.js']);
 const SKIP_PREFIXES = ['assets/social/'];

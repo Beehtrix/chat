@@ -36,5 +36,7 @@ jobs:
           bun-version: 1.4.4
       - name: Install dependencies
         run: bun install --frozen-lockfile
+      - name: Write the static assets (free, not counted as Worker requests)
+        run: bun scripts/emit-assets.mjs
       - name: Deploy the Worker
         run: bunx wrangler@4 deploy

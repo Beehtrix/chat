@@ -6,6 +6,10 @@ routes = [{ pattern = "chat.flisk.si", custom_domain = true }]
 
 # Production Worker logs and error persistence.
 # head_sampling_rate = 1 keeps 100% of logs to assist debugging runtime errors and 500s.
+# The app's hashed JS, CSS and fonts (/_app/*) are static assets: free, and they do not run the Worker (scripts/emit-assets.mjs).
+[assets]
+directory = ".assets"
+
 [observability]
 enabled = true
 head_sampling_rate = 1
