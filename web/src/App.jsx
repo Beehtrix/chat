@@ -397,10 +397,12 @@ export default function App({scheme = 'system', setScheme = () => {}}) {
   // A link with ?q= opens with the question in the box (see linkQuestion). The address is cleaned up after it is read.
   useEffect(() => {
     try {
-      const { q, rest, found } = linkQuestion(location.search);
+      const { q, rest, found, submit: wantsSend } = linkQuestion(location.search);
       if (!found) return;
       history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
       if (q.trim()) setValue(q);
+      // submit=1 sends it at once, but only when the server marked the visit trusted (same-site link or the Flisk browser's Ask row).
+      if (q.trim() && wantsSend && BOOT.autoSubmit) setTimeout(() => submit(q), 0);
     } catch (e) { /* no URL API: the box stays empty */ }
   }, []);
   const ctx = {on: explain, show: setCaption};
