@@ -22,7 +22,7 @@ jobs:
         with:
           bun-version: 1.4.4
       - name: Install deps (the answer evals import src/lookup.js, which imports flisk-connectors)
-        run: bun install --frozen-lockfile
+        run: bun install --frozen-lockfile --ignore-scripts
       - name: Workflow pins and timeouts
         run: node scripts/check-workflow-hygiene.mjs
       - name: Every corner radius is the sharp token
